@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# Environment and credentials
+.env
+*.key
+*.pem
+
+# Datasets and generated artifacts
+data/raw/*
+data/processed/*
+data/incoming/*
+data/manifests/*
+!data/**/.gitkeep
+models/**/*.keras
+models/**/*.h5
+models/**/*.tflite
+models/**/*.pb
+results/*
+!results/.gitkeep
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Jupyter
+.ipynb_checkpoints/
