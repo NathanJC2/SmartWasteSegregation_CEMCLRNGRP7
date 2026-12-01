@@ -1,0 +1,1 @@
+# SmartWasteSegregation_CEMCLRNGRP7
