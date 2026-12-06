@@ -41,9 +41,24 @@ def verify_image(path: Path) -> bool:
     try:
         with Image.open(path) as image:
             image.verify()
+        with Image.open(path) as image:
+            image.convert("RGB").load()
         return True
     except (OSError, ValueError):
         return False
+
+
+def decoded_image_hash(path: Path) -> str | None:
+    """Return a SHA-256 hash of the decoded RGB pixels and dimensions."""
+    try:
+        with Image.open(path) as image:
+            rgb = image.convert("RGB")
+            digest = hashlib.sha256()
+            digest.update(f"{rgb.width}x{rgb.height}:".encode("ascii"))
+            digest.update(rgb.tobytes())
+            return digest.hexdigest()
+    except (OSError, ValueError):
+        return None
 
 
 def perceptual_hash(path: Path) -> str | None:
@@ -65,10 +80,13 @@ def hamming_distance(left: str, right: str) -> int:
     return sum(a != b for a, b in zip(f"{int(left, 16):064b}", f"{int(right, 16):064b}"))
 
 
-def discover_images(root: Path) -> Iterable[Path]:
+def discover_images(root: Path) -> list[Path]:
     if not root.exists():
         return []
     return sorted(
         path for path in root.rglob("*")
-        if path.is_file() and path.suffix.lower() in SUPPORTED_EXTENSIONS
+        if path.is_file()
+        and path.suffix.lower() in SUPPORTED_EXTENSIONS
+        and "__MACOSX" not in path.parts
+        and not path.name.startswith("._")
     )

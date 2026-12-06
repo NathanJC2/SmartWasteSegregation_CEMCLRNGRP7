@@ -24,31 +24,49 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--labels", default="configs/labels.json")
     parser.add_argument("--realwaste-manifest", default="data/manifests/realwaste_manifest.csv")
     parser.add_argument("--trashnet-manifest", default="data/manifests/trashnet_manifest.csv")
+    parser.add_argument("--data-root", default=None)
     parser.add_argument("--output-dir", default="results")
     parser.add_argument("--batch-size", type=int, default=32)
     return parser.parse_args()
 
 
 def evaluate_dataset(model: tf.keras.Model, manifest: Path, split: str,
-                     class_names: list[str], batch_size: int) -> dict[str, object]:
+                     class_names: list[str], batch_size: int,
+                     data_root: Path | None = None) -> dict[str, object]:
     frame = pd.read_csv(manifest)
     frame = frame.loc[frame["split"].eq(split)]
     if frame.empty:
         raise ValueError(f"No images found for {manifest} split={split}")
 
-    images = []
+    root = (data_root or Path(__file__).resolve().parents[1]).resolve()
+    paths = [
+        str(Path(p) if Path(p).is_absolute() else root / p)
+        for p in frame["path"].astype(str)
+    ]
     labels = frame["class_index"].astype("int32").to_numpy()
-    for path in frame["path"].astype(str):
-        image = tf.io.decode_image(tf.io.read_file(path), channels=3, expand_animations=False)
+
+    def load(path: tf.Tensor) -> tf.Tensor:
+        image = tf.io.read_file(path)
+        image = tf.io.decode_image(image, channels=3, expand_animations=False)
+        image = tf.ensure_shape(image, (None, None, 3))
         image = tf.image.resize(image, (224, 224))
-        images.append(tf.keras.applications.mobilenet_v3.preprocess_input(image))
-    probabilities = model.predict(tf.stack(images), batch_size=batch_size, verbose=0)
+        return tf.cast(image, tf.float32)
+
+    dataset = (
+        tf.data.Dataset.from_tensor_slices(paths)
+        .map(load, num_parallel_calls=tf.data.AUTOTUNE)
+        .batch(batch_size)
+        .prefetch(tf.data.AUTOTUNE)
+    )
+    probabilities = model.predict(dataset, verbose=0)
     predictions = np.argmax(probabilities, axis=1)
 
+    label_ids = list(range(len(class_names)))
     report = classification_report(
-        labels, predictions, target_names=class_names, output_dict=True, zero_division=0,
+        labels, predictions, labels=label_ids, target_names=class_names,
+        output_dict=True, zero_division=0,
     )
-    matrix = confusion_matrix(labels, predictions, labels=list(range(len(class_names))))
+    matrix = confusion_matrix(labels, predictions, labels=label_ids)
     return {
         "accuracy": float(accuracy_score(labels, predictions)),
         "macro_precision": float(report["macro avg"]["precision"]),
@@ -94,11 +112,11 @@ def main() -> int:
         ("v1_realwaste", Path(args.realwaste_manifest), "test", "metrics_v1_realwaste.json", "confusion_matrix_v1_realwaste.png"),
         ("v1_trashnet", Path(args.trashnet_manifest), "test", "metrics_v1_trashnet.json", "confusion_matrix_v1_trashnet.png"),
     )
+    data_root = Path(args.data_root) if args.data_root else None
     for name, manifest, split, metrics_name, matrix_name in evaluations:
         if not manifest.exists():
-            print(f"Skipping {name}: manifest not found: {manifest}")
-            continue
-        metrics = evaluate_dataset(model, manifest, split, class_names, args.batch_size)
+            raise FileNotFoundError(f"Required test manifest not found for {name}: {manifest}")
+        metrics = evaluate_dataset(model, manifest, split, class_names, args.batch_size, data_root)
         (output_dir / metrics_name).write_text(json.dumps(metrics, indent=2), encoding="utf-8")
         save_confusion(np.asarray(metrics["confusion_matrix"]), class_names, output_dir / matrix_name)
         print(f"Saved {name} metrics: {output_dir / metrics_name}")

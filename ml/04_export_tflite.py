@@ -16,6 +16,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--output", default="models/mobile/mobilenet_v1.tflite")
     parser.add_argument("--labels", default="configs/labels.json")
     parser.add_argument("--tolerance", type=float, default=1e-5)
+    parser.add_argument("--optimize", action="store_true", help="Enable default TFLite optimizations")
     return parser.parse_args()
 
 
@@ -28,15 +29,15 @@ def verify_tflite(model_path: Path, keras_model: tf.keras.Model, tolerance: floa
     input_shape = tuple(input_details[0]["shape"])
     if input_shape != (1, 224, 224, 3):
         raise RuntimeError(f"Unexpected TFLite input shape: {input_shape}")
-    if output_details[0]["shape"] != (1, 6):
-        raise RuntimeError(f"Unexpected TFLite output shape: {output_details[0]['shape']}")
+    if tuple(output_details[0]["shape"]) != (1, 6):
+        raise RuntimeError(f"Unexpected TFLite output shape: {tuple(output_details[0]['shape'])}")
 
     rng = np.random.default_rng(42)
     sample = rng.integers(0, 256, size=(1, 224, 224, 3), dtype=np.uint8)
-    prepared = tf.keras.applications.mobilenet_v3.preprocess_input(sample.astype(np.float32))
+    prepared = sample.astype(np.float32)
     keras_predictions = keras_model.predict(prepared, verbose=0)
 
-    interpreter.set_tensor(input_details[0]["index"], prepared.numpy())
+    interpreter.set_tensor(input_details[0]["index"], np.asarray(prepared, dtype=np.float32))
     interpreter.invoke()
     tflite_predictions = interpreter.get_tensor(output_details[0]["index"])
     max_difference = float(np.max(np.abs(keras_predictions - tflite_predictions)))
@@ -45,8 +46,8 @@ def verify_tflite(model_path: Path, keras_model: tf.keras.Model, tolerance: floa
             f"TensorFlow Lite/Keras prediction mismatch: max difference {max_difference}"
         )
     return {
-        "input_shape": list(input_shape),
-        "output_shape": list(output_details[0]["shape"]),
+        "input_shape": [int(x) for x in input_shape],
+        "output_shape": [int(x) for x in output_details[0]["shape"]],
         "input_dtype": str(input_details[0]["dtype"]),
         "output_dtype": str(output_details[0]["dtype"]),
         "max_prediction_difference": max_difference,
@@ -66,7 +67,8 @@ def main() -> int:
 
     keras_model = tf.keras.models.load_model(keras_path)
     converter = tf.lite.TFLiteConverter.from_keras_model(keras_model)
-    converter.optimizations = [tf.lite.Optimize.DEFAULT]
+    if args.optimize:
+        converter.optimizations = [tf.lite.Optimize.DEFAULT]
     tflite_model = converter.convert()
 
     output = Path(args.output)

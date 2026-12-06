@@ -85,7 +85,7 @@ python ml/02_train_baseline.py --config configs/training.yaml --labels configs/l
 ## Evaluate
 
 ```powershell
-python ml/03_evaluate_model.py --model models/mobile/mobilenet_v1.keras --config configs/training.yaml --labels configs/labels.json
+python ml/03_evaluate_model.py --model models/mobile/mobilenet_v1.keras --labels configs/labels.json
 ```
 
 ## Export TensorFlow Lite

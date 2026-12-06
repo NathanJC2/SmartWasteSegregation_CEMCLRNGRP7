@@ -31,14 +31,18 @@ def load_split(manifest: Path, split: str) -> pd.DataFrame:
 
 
 def make_dataset(frame: pd.DataFrame, batch_size: int, image_size: tuple[int, int],
-                 training: bool, seed: int) -> tf.data.Dataset:
+                 training: bool, seed: int, data_root: Path | None = None) -> tf.data.Dataset:
     augmentation = tf.keras.Sequential([
         layers.RandomFlip("horizontal"),
         layers.RandomRotation(0.08),
         layers.RandomZoom(0.1),
     ], name="training_augmentation")
 
-    paths = frame["path"].astype(str).to_numpy()
+    root = (data_root or Path(__file__).resolve().parents[1]).resolve()
+    paths = [
+        str(Path(p) if Path(p).is_absolute() else root / p)
+        for p in frame["path"].astype(str)
+    ]
     labels = frame["class_index"].astype("int32").to_numpy()
 
     def load(path: tf.Tensor, label: tf.Tensor) -> tuple[tf.Tensor, tf.Tensor]:
@@ -46,9 +50,9 @@ def make_dataset(frame: pd.DataFrame, batch_size: int, image_size: tuple[int, in
         image = tf.io.decode_image(image, channels=3, expand_animations=False)
         image = tf.ensure_shape(image, (None, None, 3))
         image = tf.image.resize(image, image_size)
+        image = tf.cast(image, tf.float32)
         if training:
             image = augmentation(image)
-        image = tf.keras.applications.mobilenet_v3.preprocess_input(image)
         return image, label
 
     dataset = tf.data.Dataset.from_tensor_slices((paths, labels))
@@ -63,7 +67,7 @@ def build_model(num_classes: int, learning_rate: float) -> tf.keras.Model:
         input_shape=(224, 224, 3),
         include_top=False,
         weights="imagenet",
-        include_preprocessing=False,
+        include_preprocessing=True,
     )
     backbone.trainable = False
     inputs = layers.Input(shape=(224, 224, 3))
@@ -85,6 +89,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", default="configs/training.yaml")
     parser.add_argument("--labels", default="configs/labels.json")
     parser.add_argument("--manifest", default="data/manifests/realwaste_manifest.csv")
+    parser.add_argument("--data-root", default=None)
+    parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--output", default="models/mobile/mobilenet_v1.keras")
     parser.add_argument("--history-output", default="results/training_history_v1.csv")
     return parser.parse_args()
@@ -119,8 +125,9 @@ def main() -> int:
 
     image_size = tuple(config["image_size"])
     batch_size = int(config["batch_size"])
-    train_ds = make_dataset(train_frame, batch_size, image_size, True, seed)
-    val_ds = make_dataset(val_frame, batch_size, image_size, False, seed)
+    data_root = Path(args.data_root) if args.data_root else None
+    train_ds = make_dataset(train_frame, batch_size, image_size, True, seed, data_root)
+    val_ds = make_dataset(val_frame, batch_size, image_size, False, seed, data_root)
 
     model = build_model(config["num_classes"], float(config["learning_rate"]))
     output = Path(args.output)
@@ -136,10 +143,11 @@ def main() -> int:
         monitor="val_accuracy", patience=int(config["early_stopping_patience"]),
         restore_best_weights=True,
     )
+    epochs = int(args.epochs) if args.epochs is not None else int(config["epochs"])
     history = model.fit(
         train_ds,
         validation_data=val_ds,
-        epochs=int(config["epochs"]),
+        epochs=epochs,
         callbacks=[checkpoint, early_stop],
         verbose=1,
     )
