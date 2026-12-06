@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: ecosort-backend
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: ECOSORT_ADMIN_TOKEN
+        generateValue: true
+      - key: ECOSORT_LOG_LEVEL
+        value: INFO
+      - key: ECOSORT_MAX_UPLOAD_MB
+        value: "10"

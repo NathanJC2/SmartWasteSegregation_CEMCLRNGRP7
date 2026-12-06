@@ -1,7 +1,7 @@
 # SmartWasteSegregation_CEMCLRNGRP7
 # EcoSort
 
-EcoSort is a university project for local, offline waste classification and cloud-assisted model improvement. This repository currently implements **Phases 1–5**: project setup, reproducible dataset preparation, MobileNetV3-Small/Keras to TensorFlow Lite baseline (`v1`), FastAPI cloud backend (`backend/`), and the Flutter Android mobile application (`mobile/`).
+EcoSort is a university project for local, offline waste classification and cloud-assisted model improvement. This repository implements **Phases 1–11**: dataset preparation, MobileNetV3-Small baseline (`v1`), Flutter Android application (`mobile/`), FastAPI cloud backend (`backend/`), simulated incoming ingestion (`scripts/simulate_incoming_ingestion.py`), `EfficientNetB0` cloud training (`05_train_cloud_model.py`), `MobileNetV3-Small V2` retraining (`06_retrain_mobile_model.py`), model approval/publication (`07_publish_model.py`), system benchmarking (`08_evaluate_system.py`), cloud deployment (`Dockerfile`, `render.yaml`), and academic documentation (`docs/ACM_TECHNICAL_REPORT.md`, `docs/DEMO_PLAN.md`).
 
 ## Repository layout
 
@@ -144,6 +144,28 @@ flutter build apk --debug
 ```
 
 - Android Emulator connects to a local backend at `http://10.0.2.2:8000` (configurable inside **Model & Cloud Settings**).
+- Physical Android devices over USB can run `adb reverse tcp:8000 tcp:8000` and connect to `http://127.0.0.1:8000`.
 - External image preprocessing produces `[1, 224, 224, 3]` `float32` tensors in `[0.0, 255.0]` matching `MobileNetV3Small(include_preprocessing=True)`.
+
+## Phases 6–10: Cloud Ingestion, Retraining, Publishing & Evaluation
+
+```powershell
+# Phase 6: Stream TrashNet incoming split (1,758 images) through FastAPI
+python scripts/simulate_incoming_ingestion.py --backend-url http://127.0.0.1:8000 --batch-size 50
+
+# Phase 7: Train complex cloud EfficientNetB0 model
+python ml/05_train_cloud_model.py --epochs 8 --fine-tune-epochs 3
+
+# Phase 8: Retrain MobileNetV3-Small Model V2 and export TFLite
+python ml/06_retrain_mobile_model.py --epochs 10 --fine-tune-epochs 5
+
+# Phase 9: Validate V2 approval gate and publish to FastAPI registry
+python ml/07_publish_model.py --backend-url http://127.0.0.1:8000 --admin-token change-me-in-production
+
+# Phase 10: Generate comparison report, plots, and desktop CPU latency benchmarks
+python ml/08_evaluate_system.py
+```
+
+See [docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md), [docs/DEMO_PLAN.md](docs/DEMO_PLAN.md), and [docs/ACM_TECHNICAL_REPORT.md](docs/ACM_TECHNICAL_REPORT.md) for deployment and presentation materials.
 
 No real dataset values or model benchmarks are hardcoded into this repository. Results are created only by actual script execution.

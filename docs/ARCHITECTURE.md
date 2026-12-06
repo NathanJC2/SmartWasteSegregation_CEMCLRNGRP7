@@ -1,34 +1,50 @@
 # EcoSort Architecture
 
-## Tier 1: Mobile
+EcoSort implements a **two-tier machine learning system** across **Mobile (Tier 1)** and **Cloud (Tier 2)** computing environments.
 
-The future Flutter application will use a TensorFlow Lite MobileNetV3-Small model for local inference. It will preprocess images using MobileNetV3 preprocessing, return class/index predictions, apply rule-based segregation guidance, support correction and upload feedback, and queue uploads offline. Model activation will preserve the previous working model until validation succeeds.
+## System Architecture Diagram
 
-## Tier 2: Cloud
+```mermaid
+flowchart LR
+    subgraph Tier1["Tier 1 — Android Mobile (Flutter + TFLite)"]
+        Cam["Camera / Gallery"] --> Pre["Image Preprocessor\nRGB 224x224 Float32 [0..255]"]
+        Pre --> TFL["Local TFLite Interpreter\nMobileNetV3-Small (V1 / V2)"]
+        TFL --> Guide["Confidence Check + Segregation Guide"]
+        Guide --> Feedback["Confirm or Correct Label"]
+        Feedback --> Queue["Offline Queue\nfeedback_queue.json"]
+        Updater["Model Manager\nSHA-256 + Shape Check + Rollback"] --> TFL
+    end
 
-The future FastAPI service will validate and deduplicate feedback images, store verified labels and files in configurable local storage/SQLite implementations, and manage model versions and downloads. EfficientNetB0 retraining and MobileNetV3 retraining will follow the initial pipeline.
+    subgraph Tier2["Tier 2 — Cloud Environment (FastAPI + Python ML)"]
+        API["FastAPI Service\n/feedback, /models, /train"] --> Val["Image & Label Validation\nExact/Decoded Hash Dedup"]
+        Val --> DB[("SQLite DB\nfeedback, jobs, models")]
+        Val --> Store[("Image Storage\ndata/incoming/images")]
+        DB --> CloudTrain["05_train_cloud_model.py\nEfficientNetB0"]
+        DB --> MobileRetrain["06_retrain_mobile_model.py\nMobileNetV3-Small V2"]
+        MobileRetrain --> Export["04_export_tflite.py\nKeras vs TFLite Check"]
+        Export --> Publish["07_publish_model.py\nApproval Gate -> /models/publish"]
+        Publish --> DB
+    end
 
-## Phase 1–3 workflow
-
-```text
-Raw RealWaste + optional TrashNet
-  -> validate/unhash/deduplicate
-  -> normalize category names
-  -> leakage-safe stratified splits
-  -> manifests and statistics
-  -> RealWaste-only Model V1 training
-  -> independent evaluation
-  -> TensorFlow Lite conversion and consistency validation
+    Queue -- "HTTPS/HTTP Multipart\nPOST /feedback" --> API
+    API -- "GET /models/latest\nGET /models/download/v2" --> Updater
 ```
 
-TrashNet incoming/validation/test partitions are isolated from the initial RealWaste training. The TrashNet test set is used only for independent evaluation of Model V1.
+## Tier 1: Mobile (`mobile/`)
 
-## Public interfaces
+- Performs **100% offline inference** on Android using `tflite_flutter` (`LiteRT` runtime) and `MobileNetV3-Small` (`mobilenet_v1.tflite`, upgraded over-the-air to `mobilenet_v2.tflite`).
+- Standardizes preprocessing across Python and Dart: `224 × 224` RGB `float32` pixel values in `[0.0, 255.0]` matching `MobileNetV3Small(include_preprocessing=True)`.
+- Flags predictions below `60%` confidence, presents Philippine-context segregation guidance, queues confirmed/corrected labels offline, and supports SHA-256 verified OTA model activation with rollback.
 
-Shared class mapping:
+## Tier 2: Cloud (`backend/` and `ml/`)
+
+- FastAPI service validates uploaded images (`verify()` + full RGB load), computes `exact_hash` (SHA-256) and `decoded_hash`, deduplicates repeat submissions, and quarantines conflicting-label uploads (`status="conflict"`).
+- Stores verified images and metadata cleanly in SQLite (`ecosort.db`) and local filesystem storage (`data/incoming/images/`), behind clean storage abstractions ready for cloud object storage/managed DB migration.
+- Protects `POST /train` and `POST /models/publish` with `X-API-Key` (`ECOSORT_ADMIN_TOKEN`).
+- Trains **EfficientNetB0** as the higher-capacity cloud model (`4.05M+` parameters) and retrains **MobileNetV3-Small** (`~0.94M` parameters) as **Model V2**, enforcing `assert_no_test_leakage` against fixed held-out `RealWaste test` and `TrashNet test` partitions.
+
+## Shared Six-Class Contract (`configs/labels.json`)
 
 ```text
 Cardboard=0, Glass=1, Metal=2, Paper=3, Plastic=4, Trash=5
 ```
-
-Future backend training and publication endpoints must require authorization. Database and storage components will use interfaces to permit SQLite/local-filesystem first and cloud providers later.

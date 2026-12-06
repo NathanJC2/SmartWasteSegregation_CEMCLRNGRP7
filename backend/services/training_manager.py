@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+import sys
 import uuid
 from typing import Any
 
@@ -51,6 +53,32 @@ class TrainingManager:
             notes=notes,
         )
 
+    def _run_ml_script(self, script_name: str) -> None:
+        script_path = self.settings.repo_root / "ml" / script_name
+        if not script_path.exists():
+            raise FileNotFoundError(f"Training script not found: {script_path}")
+
+        cmd = [
+            sys.executable,
+            str(script_path),
+            "--db-path",
+            str(self.settings.database_path),
+            "--storage-dir",
+            str(self.settings.storage_dir),
+            "--data-root",
+            str(self.settings.repo_root),
+        ]
+        result = subprocess.run(
+            cmd,
+            cwd=str(self.settings.repo_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            tail = (result.stderr or result.stdout)[-1000:]
+            raise RuntimeError(f"{script_name} failed (code {result.returncode}): {tail}")
+
     def execute_job(self, job_id: str) -> None:
         job = self.db.get_training_job(job_id)
         if not job:
@@ -67,13 +95,11 @@ class TrainingManager:
                 )
                 return
 
-            cloud_script = self.settings.repo_root / "ml" / "05_train_cloud_model.py"
-            mobile_script = self.settings.repo_root / "ml" / "06_retrain_mobile_model.py"
-            if not cloud_script.exists() or not mobile_script.exists():
-                raise FileNotFoundError(
-                    "Cloud retraining scripts (ml/05_train_cloud_model.py, "
-                    "ml/06_retrain_mobile_model.py) are scheduled for Phases 7-8."
-                )
+            model_type = str(job["model_type"])
+            if model_type in ("cloud", "all"):
+                self._run_ml_script("05_train_cloud_model.py")
+            if model_type in ("mobile", "all"):
+                self._run_ml_script("06_retrain_mobile_model.py")
 
             self.db.update_training_job(
                 job_id,
