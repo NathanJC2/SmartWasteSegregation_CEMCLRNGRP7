@@ -1,9 +1,7 @@
 # SmartWasteSegregation_CEMCLRNGRP7
 # EcoSort
 
-EcoSort is a university project for local, offline waste classification and cloud-assisted model improvement. This repository currently implements **Phases 1–3**: project setup, reproducible dataset preparation, and the initial MobileNetV3-Small/Keras to TensorFlow Lite pipeline.
-
-The Flutter mobile application and FastAPI cloud retraining backend are intentionally not implemented until the initial ML pipeline is verified.
+EcoSort is a university project for local, offline waste classification and cloud-assisted model improvement. This repository currently implements **Phases 1–5**: project setup, reproducible dataset preparation, MobileNetV3-Small/Keras to TensorFlow Lite baseline (`v1`), FastAPI cloud backend (`backend/`), and the Flutter Android mobile application (`mobile/`).
 
 ## Repository layout
 
@@ -100,7 +98,52 @@ python ml/04_export_tflite.py `
 ## Testing
 
 ```powershell
-python -m pytest tests -q
+python -m pytest -v
 ```
+
+## Phase 5: FastAPI Backend (`backend/`)
+
+Configure environment variables (see `.env.example`), then start the backend:
+
+```powershell
+$env:ECOSORT_ADMIN_TOKEN = "change-me-in-production"
+python -m uvicorn backend.main:app --host 0.0.0.0 --port 8000
+```
+
+Implemented endpoints:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/health` | Service health, DB check, active model version |
+| `POST` | `/feedback` | Multipart image + prediction/correction ingestion with dedup & conflict quarantine |
+| `POST` | `/feedback/batch` | Batch image + JSON metadata ingestion |
+| `GET` | `/dataset/stats` | Verified incoming feedback breakdown + baseline dataset stats |
+| `POST` | `/train` | Admin-protected (`X-API-Key`) training job trigger |
+| `GET` | `/training/status` | List training jobs (`GET /training/status/{job_id}` for one job) |
+| `GET` | `/models/latest` | Active approved TFLite model metadata & SHA-256 |
+| `GET` | `/models/versions` | All registered model versions |
+| `POST` | `/models/publish` | Admin-protected (`X-API-Key`) model version registration |
+| `GET` | `/models/download/{version}` | Download `.tflite` binary with `X-Model-SHA256` header |
+
+## Phase 4: Flutter Android Application (`mobile/`)
+
+Sync `configs/labels.json` and `models/mobile/mobilenet_v1.tflite` into `mobile/assets/` before building:
+
+```powershell
+python scripts/sync_mobile_assets.py
+```
+
+On a machine with the Flutter SDK and Android SDK installed:
+
+```powershell
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+- Android Emulator connects to a local backend at `http://10.0.2.2:8000` (configurable inside **Model & Cloud Settings**).
+- External image preprocessing produces `[1, 224, 224, 3]` `float32` tensors in `[0.0, 255.0]` matching `MobileNetV3Small(include_preprocessing=True)`.
 
 No real dataset values or model benchmarks are hardcoded into this repository. Results are created only by actual script execution.

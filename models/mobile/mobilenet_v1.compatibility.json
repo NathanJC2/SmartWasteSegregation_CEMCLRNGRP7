@@ -1,0 +1,24 @@
+{
+  "input_shape": [
+    1,
+    224,
+    224,
+    3
+  ],
+  "output_shape": [
+    1,
+    6
+  ],
+  "input_dtype": "<class 'numpy.float32'>",
+  "output_dtype": "<class 'numpy.float32'>",
+  "max_prediction_difference": 1.1324882507324219e-06,
+  "model_bytes": 3745996,
+  "labels": [
+    "Cardboard",
+    "Glass",
+    "Metal",
+    "Paper",
+    "Plastic",
+    "Trash"
+  ]
+}

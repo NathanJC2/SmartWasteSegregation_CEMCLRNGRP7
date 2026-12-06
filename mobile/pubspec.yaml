@@ -1,0 +1,31 @@
+name: ecosort_mobile
+description: EcoSort — Smart Waste Segregation Assistant (Tier 1 Offline TFLite + Cloud Sync).
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  connectivity_plus: ^6.0.5
+  crypto: ^3.0.5
+  http: ^1.2.2
+  image: ^4.2.0
+  image_picker: ^1.1.2
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+  tflite_flutter: ^0.12.1
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/labels.json
+    - assets/models/mobilenet_v1.tflite

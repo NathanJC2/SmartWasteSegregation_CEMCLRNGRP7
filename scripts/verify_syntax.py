@@ -8,14 +8,15 @@ import sys
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     failed = False
-    for path in sorted(root.glob("ml/**/*.py")):
-        if "__pycache__" in path.parts:
-            continue
-        try:
-            py_compile.compile(str(path), doraise=True)
-        except py_compile.PyCompileError as error:
-            print(error)
-            failed = True
+    for pattern in ("ml/**/*.py", "backend/**/*.py", "scripts/**/*.py"):
+        for path in sorted(root.glob(pattern)):
+            if "__pycache__" in path.parts:
+                continue
+            try:
+                py_compile.compile(str(path), doraise=True)
+            except py_compile.PyCompileError as error:
+                print(error)
+                failed = True
     return 1 if failed else 0
 
 

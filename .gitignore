@@ -10,6 +10,9 @@ env/
 .env
 *.key
 *.pem
+*.db
+*.sqlite
+*.sqlite3
 
 # Datasets and generated artifacts
 data/raw/*
@@ -23,6 +26,15 @@ models/**/*.tflite
 models/**/*.pb
 results/*
 !results/.gitkeep
+
+# Flutter and Android generated files
+mobile/build/
+mobile/.dart_tool/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/assets/models/*.tflite
 
 # Editors and operating systems
 .vscode/
