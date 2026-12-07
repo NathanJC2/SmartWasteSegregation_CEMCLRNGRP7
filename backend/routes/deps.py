@@ -4,6 +4,7 @@ import secrets
 from fastapi import Depends, Header, HTTPException, Request, status
 
 from backend.config import Settings
+from backend.services.cloud_inference import CloudPredictor
 from backend.services.model_registry import ModelRegistryService
 from backend.services.training_manager import TrainingManager
 from backend.storage.database import Database
@@ -28,6 +29,10 @@ def get_model_registry(request: Request) -> ModelRegistryService:
 
 def get_training_manager(request: Request) -> TrainingManager:
     return request.app.state.training_manager
+
+
+def get_cloud_predictor(request: Request) -> CloudPredictor:
+    return request.app.state.cloud_predictor
 
 
 def require_admin_token(

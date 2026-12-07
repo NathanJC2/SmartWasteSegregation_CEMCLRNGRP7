@@ -269,3 +269,75 @@ def test_versioned_training_job_and_cloud_regression_retention(tmp_path: Path, m
     assert cloud_v2_row is not None
     assert cloud_v2_row["is_active"] is False
     assert cloud_v2_row["approved"] is False
+
+
+def test_predict_endpoint_cloud_inference(tmp_path: Path, monkeypatch):
+    import io
+    import numpy as np
+    from PIL import Image
+
+    settings = _make_settings(tmp_path)
+    app = create_app(settings)
+    client = TestClient(app)
+
+    buf = io.BytesIO()
+    Image.new("RGB", (64, 48), (120, 140, 160)).save(buf, format="JPEG")
+    valid_jpeg = buf.getvalue()
+
+    # 1. No active cloud model -> 503
+    no_model = client.post(
+        "/predict",
+        files={"image": ("sample.jpg", valid_jpeg, "image/jpeg")},
+    )
+    assert no_model.status_code == 503
+
+    # 2. Register cloud-v1 and mock _load_model
+    (settings.cloud_model_dir / "efficientnet_b0_cloud-v1.keras").write_bytes(b"fake-keras")
+    app.state.model_registry.publish_model(
+        version="cloud-v1",
+        target="cloud",
+        architecture="EfficientNetB0",
+        file_name="efficientnet_b0_cloud-v1.keras",
+        preprocessing="rgb_224x224_float32_0_255",
+        metrics={"realwaste": {"accuracy": 0.86}},
+        approved=True,
+    )
+
+    class FakeKerasModel:
+        def predict(self, batch, verbose=0):
+            assert batch.shape == (1, 224, 224, 3)
+            assert batch.dtype == np.float32
+            assert float(batch.min()) >= 0.0 and float(batch.max()) <= 255.0
+            return np.array([[0.05, 0.1, 0.6, 0.1, 0.1, 0.05]], dtype=np.float32)
+
+    monkeypatch.setattr(
+        app.state.cloud_predictor,
+        "_load_model",
+        lambda path: FakeKerasModel(),
+    )
+
+    ok = client.post(
+        "/predict",
+        files={"image": ("can.jpg", valid_jpeg, "image/jpeg")},
+    )
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["predicted_label"] == "Metal"
+    assert abs(body["confidence"] - 0.6) < 1e-6
+    assert body["model_version"] == "cloud-v1"
+    assert body["architecture"] == "EfficientNetB0"
+    assert set(body["probabilities"].keys()) == {
+        "Cardboard",
+        "Glass",
+        "Metal",
+        "Paper",
+        "Plastic",
+        "Trash",
+    }
+
+    # 3. Corrupt image -> 400
+    bad = client.post(
+        "/predict",
+        files={"image": ("bad.jpg", b"not-an-image", "image/jpeg")},
+    )
+    assert bad.status_code == 400

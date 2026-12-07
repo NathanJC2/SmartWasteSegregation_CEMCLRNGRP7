@@ -6,7 +6,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.config import Settings
-from backend.routes import feedback, health, models, training
+from backend.routes import feedback, health, models, predict, training
+from backend.services.cloud_inference import CloudPredictor
 from backend.services.model_registry import ModelRegistryService
 from backend.services.training_manager import TrainingManager
 from backend.storage.database import Database
@@ -40,17 +41,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     registry.bootstrap_default_model()
     registry.bootstrap_cloud_model()
     training_manager = TrainingManager(db, cfg, registry=registry)
+    cloud_predictor = CloudPredictor(registry)
 
     app.state.settings = cfg
     app.state.db = db
     app.state.storage = storage
     app.state.model_registry = registry
     app.state.training_manager = training_manager
+    app.state.cloud_predictor = cloud_predictor
 
     app.include_router(health.router)
     app.include_router(feedback.router)
     app.include_router(training.router)
     app.include_router(models.router)
+    app.include_router(predict.router)
 
     return app
 

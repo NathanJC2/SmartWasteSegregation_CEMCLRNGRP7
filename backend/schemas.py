@@ -111,3 +111,12 @@ class ModelPublishRequest(BaseModel):
     preprocessing: str = Field(default="rgb_224x224_float32_0_255")
     metrics: dict[str, Any] = Field(default_factory=dict)
     approved: bool = True
+
+
+class PredictionResponse(BaseModel):
+    predicted_label: str
+    confidence: float
+    probabilities: dict[str, float]
+    model_version: str
+    architecture: str
+    latency_ms: float
