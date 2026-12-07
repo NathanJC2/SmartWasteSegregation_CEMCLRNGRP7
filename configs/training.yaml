@@ -14,6 +14,6 @@ fine_tuning:
 device:
   prefer_gpu: true
 data:
-  realwaste_dir: data/raw/RealWaste
-  trashnet_dir: data/raw/TrashNet
+  realwaste_dir: realwaste/realwaste-main/RealWaste
+  trashnet_dir: dataset-resized/dataset-resized
   manifests_dir: data/manifests

@@ -2,25 +2,23 @@
 
 ## RealWaste
 
-RealWaste is distributed by the UCI Machine Learning Repository. Download the official archive and extract it without renaming or modifying source files.
-
-Suggested layout:
+RealWaste is distributed by the UCI Machine Learning Repository and is committed in this repository under `realwaste/realwaste-main/RealWaste/` (do not rename or modify source files):
 
 ```text
-data/raw/RealWaste/
+realwaste/realwaste-main/RealWaste/
   Cardboard/
   Glass/
   Metal/
   Paper/
   Plastic/
-  Trash/
+  ...
 ```
 
 The preparation script can discover category folders at one or more directory levels below the dataset root.
 
 ## TrashNet
 
-Use the official TrashNet repository or dataset archive. Extract it under `data/raw/TrashNet/`. The script recognizes both common TrashNet folder names and category aliases.
+TrashNet is committed in this repository under `dataset-resized/dataset-resized/`. The script recognizes both common TrashNet folder names and category aliases.
 
 These images are simulated incoming data after mobile deployment. The project must not imply manual collection or ownership of TrashNet images.
 

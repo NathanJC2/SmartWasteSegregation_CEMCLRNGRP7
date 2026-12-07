@@ -35,13 +35,15 @@ Tier 1 (Flutter Android + LiteRT/TFLite)
 
 Tier 2 (FastAPI + SQLite + TensorFlow/Keras)
   POST /feedback(/batch) -> Image Decode + Hash Dedup + Conflict Quarantine
-  -> SQLite (feedback, training_jobs, model_versions) + Image Storage
-  -> EfficientNetB0 Cloud Training (05_train_cloud_model.py)
-  -> MobileNetV3-Small V2 Retraining (06_retrain_mobile_model.py)
+  -> SQLite (feedback, training_jobs, model_versions [mobile/cloud]) + Image Storage
+  -> EfficientNetB0 Cloud Training (05_train_cloud_model.py -> POST /predict)
+  -> MobileNetV3-Small Retraining (06_retrain_mobile_model.py -> unapproved candidate vN)
   -> TFLite Export & Parity Check (04_export_tflite.py)
   -> Approval Gate & Publish (07_publish_model.py -> POST /models/publish)
   -> [Tier 1 OTA Check] GET /models/latest + SHA-256 Download + Activation / Rollback
 ```
+
+Each `/train` run allocates a fresh version (`cloud-vN` / `vN`) and registers mobile outputs as unapproved candidates until `07_publish_model.py` passes the accuracy and TFLite parity gates, ensuring published artifacts and SHA-256 digests are never overwritten.
 
 ### Justification of Key Implementation Decisions
 

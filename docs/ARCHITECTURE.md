@@ -16,11 +16,12 @@ flowchart LR
     end
 
     subgraph Tier2["Tier 2 — Cloud Environment (FastAPI + Python ML)"]
-        API["FastAPI Service\n/feedback, /models, /train"] --> Val["Image & Label Validation\nExact/Decoded Hash Dedup"]
-        Val --> DB[("SQLite DB\nfeedback, jobs, models")]
+        API["FastAPI Service\n/predict, /feedback, /models, /train"] --> Val["Image & Label Validation\nExact/Decoded Hash Dedup"]
+        Val --> DB[("SQLite DB\nfeedback, jobs, models (mobile/cloud)")]
         Val --> Store[("Image Storage\ndata/incoming/images")]
-        DB --> CloudTrain["05_train_cloud_model.py\nEfficientNetB0"]
-        DB --> MobileRetrain["06_retrain_mobile_model.py\nMobileNetV3-Small V2"]
+        DB --> CloudTrain["05_train_cloud_model.py\nEfficientNetB0 (cloud-vN)"]
+        CloudTrain --> CloudPred["POST /predict\nCloud EfficientNetB0 Inference"]
+        DB --> MobileRetrain["06_retrain_mobile_model.py\nMobileNetV3-Small (vN candidates)"]
         MobileRetrain --> Export["04_export_tflite.py\nKeras vs TFLite Check"]
         Export --> Publish["07_publish_model.py\nApproval Gate -> /models/publish"]
         Publish --> DB
@@ -41,6 +42,7 @@ flowchart LR
 - FastAPI service validates uploaded images (`verify()` + full RGB load), computes `exact_hash` (SHA-256) and `decoded_hash`, deduplicates repeat submissions, and quarantines conflicting-label uploads (`status="conflict"`).
 - Stores verified images and metadata cleanly in SQLite (`ecosort.db`) and local filesystem storage (`data/incoming/images/`), behind clean storage abstractions ready for cloud object storage/managed DB migration.
 - Protects `POST /train` and `POST /models/publish` with `X-API-Key` (`ECOSORT_ADMIN_TOKEN`).
+- Manages **mobile** (`v1`, `v2`, ...) and **cloud** (`cloud-v1`, ...) targets separately in `model_versions`; allocates unique versions per `/train` job, registers trained mobile models as unapproved candidates until promoted by `07_publish_model.py`, and exposes the active cloud `EfficientNetB0` model on `POST /predict`.
 - Trains **EfficientNetB0** as the higher-capacity cloud model (`4.05M+` parameters) and retrains **MobileNetV3-Small** (`~0.94M` parameters) as **Model V2**, enforcing `assert_no_test_leakage` against fixed held-out `RealWaste test` and `TrashNet test` partitions.
 
 ## Shared Six-Class Contract (`configs/labels.json`)

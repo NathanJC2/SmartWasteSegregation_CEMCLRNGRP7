@@ -34,19 +34,12 @@ Unsupported categories are excluded. RealWaste's `miscellaneous trash` and Trash
 
 ## Dataset setup
 
-RealWaste:
+Both datasets are already committed in the repository for reproducible offline and Google Colab execution:
 
-1. Download the UCI RealWaste archive.
-2. Extract it under `data/raw/RealWaste/` or pass `--realwaste-dir`.
-3. Preserve the original files; preparation never modifies raw datasets.
+- **RealWaste (Primary Baseline)**: `realwaste/realwaste-main/RealWaste/` (`4,752` raw images across 9 folders; `3,587` used after excluding unsupported classes)
+- **TrashNet (Simulated Incoming / Secondary)**: `dataset-resized/dataset-resized/` (`2,527` raw images across 6 classes; used only as a simulated incoming/secondary dataset and never described as personally collected)
 
-TrashNet:
-
-1. Clone or download TrashNet into `data/raw/TrashNet/` or pass `--trashnet-dir`.
-2. Preserve the original files.
-3. TrashNet is used only as a simulated incoming/secondary dataset. It must not be described as personally collected.
-
-Supported formats are `.jpg`, `.jpeg`, `.png`, `.bmp`, and `.webp`.
+Preserve original dataset files; preparation never modifies raw datasets. Supported formats are `.jpg`, `.jpeg`, `.png`, `.bmp`, and `.webp`.
 
 ## Windows PowerShell setup
 
@@ -64,8 +57,8 @@ TensorFlow availability on other Windows/Python combinations should be verified 
 
 ```powershell
 python ml/01_prepare_dataset.py `
-  --realwaste-dir data/raw/RealWaste `
-  --trashnet-dir data/raw/TrashNet `
+  --realwaste-dir realwaste/realwaste-main/RealWaste `
+  --trashnet-dir dataset-resized/dataset-resized `
   --output-dir data/manifests `
   --statistics-output results/dataset_statistics.json `
   --plot-output results/class_distribution.png `
@@ -114,16 +107,17 @@ Implemented endpoints:
 
 | Method | Path | Purpose |
 |---|---|---|
-| `GET` | `/health` | Service health, DB check, active model version |
+| `GET` | `/health` | Service health, DB check, active mobile & cloud model versions |
+| `POST` | `/predict` | Server-side inference using the active Tier 2 cloud `EfficientNetB0` model |
 | `POST` | `/feedback` | Multipart image + prediction/correction ingestion with dedup & conflict quarantine |
 | `POST` | `/feedback/batch` | Batch image + JSON metadata ingestion |
 | `GET` | `/dataset/stats` | Verified incoming feedback breakdown + baseline dataset stats |
-| `POST` | `/train` | Admin-protected (`X-API-Key`) training job trigger |
-| `GET` | `/training/status` | List training jobs (`GET /training/status/{job_id}` for one job) |
-| `GET` | `/models/latest` | Active approved TFLite model metadata & SHA-256 |
-| `GET` | `/models/versions` | All registered model versions |
-| `POST` | `/models/publish` | Admin-protected (`X-API-Key`) model version registration |
-| `GET` | `/models/download/{version}` | Download `.tflite` binary with `X-Model-SHA256` header |
+| `POST` | `/train` | Admin-protected (`X-API-Key`) versioned training job trigger |
+| `GET` | `/training/status` | List training jobs (`GET /training/status/{job_id}` for one job, including `produced_versions`) |
+| `GET` | `/models/latest` | Active approved model metadata & SHA-256 (`?target=mobile` default or `?target=cloud`) |
+| `GET` | `/models/versions` | Registered model versions (`?target=mobile` default, `cloud`, or `all`) |
+| `POST` | `/models/publish` | Admin-protected (`X-API-Key`) model version registration (`target`: `mobile` or `cloud`) |
+| `GET` | `/models/download/{version}` | Download model binary with `X-Model-SHA256` header |
 
 ## Phase 4: Flutter Android Application (`mobile/`)
 
@@ -167,5 +161,10 @@ python ml/08_evaluate_system.py
 ```
 
 See [docs/CLOUD_DEPLOYMENT.md](docs/CLOUD_DEPLOYMENT.md), [docs/DEMO_PLAN.md](docs/DEMO_PLAN.md), and [docs/ACM_TECHNICAL_REPORT.md](docs/ACM_TECHNICAL_REPORT.md) for deployment and presentation materials.
+
+## Versioned retraining & trained artifacts
+
+- **Versioned retraining**: Triggering `POST /train` allocates a fresh version for each run (`cloud-vN` for `EfficientNetB0` and `vN` for `MobileNetV3-Small`) so previously published `.tflite` files and SHA-256 digests are never overwritten. Newly trained mobile models are registered as **unapproved candidates** (`approved=false`, `is_active=false`) until promoted via `python ml/07_publish_model.py --version vN ...`, while new cloud models auto-activate only if their `RealWaste` test accuracy does not regress below the currently active cloud model.
+- **Trained artifacts**: `.gitignore` allows committing `models/mobile/*.tflite` and `results/*.json|csv|png` while keeping `*.keras` checkpoints out of Git. The group member holding the trained outputs must commit `models/mobile/mobilenet_v1.tflite`, `models/mobile/mobilenet_v2.tflite`, and `results/` metrics/plots so fresh clones and cloud builds can serve `v1`/`v2` and sync mobile assets (`python scripts/sync_mobile_assets.py`), and must copy `models/cloud/efficientnet_b0.keras` to the Tier 2 server machine if enabling `POST /predict`.
 
 No real dataset values or model benchmarks are hardcoded into this repository. Results are created only by actual script execution.
