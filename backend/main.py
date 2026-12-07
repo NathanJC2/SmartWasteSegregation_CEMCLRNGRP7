@@ -39,7 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     registry = ModelRegistryService(db, cfg)
     registry.bootstrap_default_model()
     registry.bootstrap_cloud_model()
-    training_manager = TrainingManager(db, cfg)
+    training_manager = TrainingManager(db, cfg, registry=registry)
 
     app.state.settings = cfg
     app.state.db = db

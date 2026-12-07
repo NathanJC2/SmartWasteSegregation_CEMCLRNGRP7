@@ -90,8 +90,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--fine-tune-epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=None)
-    parser.add_argument("--output", default="models/mobile/mobilenet_v2.keras")
-    parser.add_argument("--tflite-output", default="models/mobile/mobilenet_v2.tflite")
+    parser.add_argument("--version", default="v2")
+    parser.add_argument("--output", default=None)
+    parser.add_argument("--tflite-output", default=None)
     parser.add_argument("--results-dir", default="results")
     return parser.parse_args()
 
@@ -151,12 +152,16 @@ def main() -> int:
         val_paths, val_labels, batch_size=batch_size, image_size=image_size, training=False, seed=seed
     )
 
-    output_path = Path(args.output) if Path(args.output).is_absolute() else (root / args.output)
+    version = str(args.version)
+    raw_output = args.output or f"models/mobile/mobilenet_{version}.keras"
+    raw_tflite = args.tflite_output or f"models/mobile/mobilenet_{version}.tflite"
+
+    output_path = Path(raw_output) if Path(raw_output).is_absolute() else (root / raw_output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     tflite_output = (
-        Path(args.tflite_output)
-        if Path(args.tflite_output).is_absolute()
-        else (root / args.tflite_output)
+        Path(raw_tflite)
+        if Path(raw_tflite).is_absolute()
+        else (root / raw_tflite)
     )
     results_dir = Path(args.results_dir) if Path(args.results_dir).is_absolute() else (root / args.results_dir)
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -202,12 +207,12 @@ def main() -> int:
 
     training_duration_sec = time.perf_counter() - t0
 
-    history_csv = results_dir / "training_history_v2.csv"
+    history_csv = results_dir / f"training_history_{version}.csv"
     history_rows.to_csv(history_csv, index=False)
     save_training_curves(
         history_csv,
-        results_dir / "training_curves_v2.png",
-        "MobileNetV3-Small V2",
+        results_dir / f"training_curves_{version}.png",
+        f"MobileNetV3-Small {version.upper()}",
     )
 
     best_model = tf.keras.models.load_model(output_path)
@@ -218,21 +223,21 @@ def main() -> int:
         best_model, tn_manifest, "test", class_names, batch_size=batch_size, data_root=root
     )
 
-    (results_dir / "metrics_v2_realwaste.json").write_text(
+    (results_dir / f"metrics_{version}_realwaste.json").write_text(
         json.dumps(rw_metrics, indent=2), encoding="utf-8"
     )
-    (results_dir / "metrics_v2_trashnet.json").write_text(
+    (results_dir / f"metrics_{version}_trashnet.json").write_text(
         json.dumps(tn_metrics, indent=2), encoding="utf-8"
     )
     save_confusion_matrix(
         np.asarray(rw_metrics["confusion_matrix"]),
         class_names,
-        results_dir / "confusion_matrix_v2_realwaste.png",
+        results_dir / f"confusion_matrix_{version}_realwaste.png",
     )
     save_confusion_matrix(
         np.asarray(tn_metrics["confusion_matrix"]),
         class_names,
-        results_dir / "confusion_matrix_v2_trashnet.png",
+        results_dir / f"confusion_matrix_{version}_trashnet.png",
     )
 
     export_script = REPO_ROOT / "ml" / "04_export_tflite.py"
@@ -251,7 +256,8 @@ def main() -> int:
     )
 
     summary: dict[str, Any] = {
-        "architecture": "MobileNetV3-Small (V2)",
+        "version": version,
+        "architecture": f"MobileNetV3-Small ({version.upper()})",
         "device": device_used,
         "train_samples_realwaste": int(len(rw_train)),
         "train_samples_incoming": int(len(incoming_train)),
@@ -264,7 +270,7 @@ def main() -> int:
         "realwaste_test_accuracy": rw_metrics["accuracy"],
         "trashnet_test_accuracy": tn_metrics["accuracy"],
     }
-    (results_dir / "v2_model_summary.json").write_text(
+    (results_dir / f"{version}_model_summary.json").write_text(
         json.dumps(summary, indent=2), encoding="utf-8"
     )
     print(json.dumps(summary, indent=2))

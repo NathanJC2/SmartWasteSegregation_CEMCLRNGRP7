@@ -15,6 +15,8 @@ router = APIRouter(tags=["training"])
 
 
 def _to_job_response(job: dict) -> TrainingJobResponse:
+    raw_produced = job.get("produced_versions") or ""
+    produced_versions = [s for s in str(raw_produced).split(",") if s]
     return TrainingJobResponse(
         job_id=str(job["job_id"]),
         model_type=str(job["model_type"]),
@@ -23,6 +25,7 @@ def _to_job_response(job: dict) -> TrainingJobResponse:
         triggered_samples=int(job["triggered_samples"]),
         notes=job["notes"],
         error_message=job["error_message"],
+        produced_versions=produced_versions,
         created_at=str(job["created_at"]),
         started_at=job["started_at"],
         finished_at=job["finished_at"],

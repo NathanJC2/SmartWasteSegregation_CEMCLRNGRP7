@@ -60,14 +60,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--backend-url", default="http://127.0.0.1:8000")
     parser.add_argument("--admin-token", default=os.getenv("ECOSORT_ADMIN_TOKEN", ""))
     parser.add_argument("--version", default="v2")
-    parser.add_argument("--tflite-file", default="models/mobile/mobilenet_v2.tflite")
-    parser.add_argument(
-        "--compatibility-file", default="models/mobile/mobilenet_v2.compatibility.json"
-    )
+    parser.add_argument("--baseline-version", default="v1")
+    parser.add_argument("--tflite-file", default=None)
+    parser.add_argument("--compatibility-file", default=None)
     parser.add_argument("--results-dir", default="results")
     parser.add_argument("--max-realwaste-drop", type=float, default=0.05)
     parser.add_argument("--force", action="store_true")
-    parser.add_argument("--output", default="results/publish_report_v2.json")
+    parser.add_argument("--output", default=None)
     return parser.parse_args()
 
 
@@ -76,27 +75,33 @@ def main() -> int:
     if not args.admin_token:
         raise ValueError("Admin token is required (--admin-token or ECOSORT_ADMIN_TOKEN)")
 
+    version = str(args.version)
+    baseline = str(args.baseline_version)
+    raw_tflite = args.tflite_file or f"models/mobile/mobilenet_{version}.tflite"
+    raw_compat = args.compatibility_file or f"models/mobile/mobilenet_{version}.compatibility.json"
+    raw_output = args.output or f"results/publish_report_{version}.json"
+
     results_dir = (
         Path(args.results_dir)
         if Path(args.results_dir).is_absolute()
         else (REPO_ROOT / args.results_dir)
     )
     compat_path = (
-        Path(args.compatibility_file)
-        if Path(args.compatibility_file).is_absolute()
-        else (REPO_ROOT / args.compatibility_file)
+        Path(raw_compat)
+        if Path(raw_compat).is_absolute()
+        else (REPO_ROOT / raw_compat)
     )
     tflite_path = (
-        Path(args.tflite_file)
-        if Path(args.tflite_file).is_absolute()
-        else (REPO_ROOT / args.tflite_file)
+        Path(raw_tflite)
+        if Path(raw_tflite).is_absolute()
+        else (REPO_ROOT / raw_tflite)
     )
 
     compatibility = json.loads(compat_path.read_text(encoding="utf-8"))
-    v1_rw = json.loads((results_dir / "metrics_v1_realwaste.json").read_text(encoding="utf-8"))
-    v1_tn = json.loads((results_dir / "metrics_v1_trashnet.json").read_text(encoding="utf-8"))
-    v2_rw = json.loads((results_dir / "metrics_v2_realwaste.json").read_text(encoding="utf-8"))
-    v2_tn = json.loads((results_dir / "metrics_v2_trashnet.json").read_text(encoding="utf-8"))
+    v1_rw = json.loads((results_dir / f"metrics_{baseline}_realwaste.json").read_text(encoding="utf-8"))
+    v1_tn = json.loads((results_dir / f"metrics_{baseline}_trashnet.json").read_text(encoding="utf-8"))
+    v2_rw = json.loads((results_dir / f"metrics_{version}_realwaste.json").read_text(encoding="utf-8"))
+    v2_tn = json.loads((results_dir / f"metrics_{version}_trashnet.json").read_text(encoding="utf-8"))
 
     approved, reasons = evaluate_approval_gate(
         compatibility=compatibility,
@@ -150,7 +155,7 @@ def main() -> int:
         "latest_active_model": latest,
     }
     output_path = (
-        Path(args.output) if Path(args.output).is_absolute() else (REPO_ROOT / args.output)
+        Path(raw_output) if Path(raw_output).is_absolute() else (REPO_ROOT / raw_output)
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(report, indent=2), encoding="utf-8")

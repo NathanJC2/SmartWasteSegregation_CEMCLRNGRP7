@@ -186,3 +186,86 @@ def test_next_version_respects_registry_and_disk_artifacts(tmp_path: Path):
 
     (settings.cloud_model_dir / "efficientnet_b0_cloud-v1.keras").write_bytes(b"unregistered-cloud")
     assert registry.next_version("cloud") == "cloud-v2"
+
+
+def test_versioned_training_job_and_cloud_regression_retention(tmp_path: Path, monkeypatch):
+    import json
+
+    settings = _make_settings(tmp_path)
+    app = create_app(settings)
+    client = TestClient(app)
+    manager = app.state.training_manager
+
+    cloud_acc_box = {"rw": 0.80}
+
+    def fake_run(script_name: str, extra_args: list[str] | None = None) -> None:
+        args = extra_args or []
+        parsed: dict[str, str] = {}
+        i = 0
+        while i < len(args):
+            if args[i].startswith("--") and i + 1 < len(args):
+                parsed[args[i]] = args[i + 1]
+                i += 2
+            else:
+                i += 1
+
+        if script_name == "05_train_cloud_model.py":
+            out_path = Path(parsed["--output"])
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_bytes(f"cloud-keras-{cloud_acc_box['rw']}".encode("utf-8"))
+            payload = {"accuracy": cloud_acc_box["rw"], "macro_f1": cloud_acc_box["rw"]}
+            (settings.results_dir / "metrics_cloud_realwaste.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+            (settings.results_dir / "metrics_cloud_trashnet.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+        elif script_name == "06_retrain_mobile_model.py":
+            version = parsed["--version"]
+            tflite_path = Path(parsed["--tflite-output"])
+            tflite_path.parent.mkdir(parents=True, exist_ok=True)
+            tflite_path.write_bytes(f"mobile-tflite-{version}".encode("utf-8"))
+            payload = {"accuracy": 0.82, "macro_f1": 0.81}
+            (settings.results_dir / f"metrics_{version}_realwaste.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+            (settings.results_dir / f"metrics_{version}_trashnet.json").write_text(
+                json.dumps(payload), encoding="utf-8"
+            )
+        else:
+            raise AssertionError(f"Unexpected script: {script_name}")
+
+    monkeypatch.setattr(manager, "_run_ml_script", fake_run)
+
+    job1 = manager.enqueue_job(
+        model_type="all", min_new_samples=0, dry_run=False, notes="first run"
+    )
+    manager.execute_job(job1["job_id"])
+
+    job1_resp = client.get(f"/training/status/{job1['job_id']}").json()
+    assert job1_resp["status"] == "completed"
+    assert job1_resp["produced_versions"] == ["cloud-v1", "v2"]
+
+    v2_row = app.state.db.get_model_version("v2")
+    assert v2_row is not None
+    assert v2_row["approved"] is False
+    assert v2_row["is_active"] is False
+
+    assert client.get("/models/latest").json()["version"] == "v1"
+    assert client.get("/models/latest?target=cloud").json()["version"] == "cloud-v1"
+
+    # Second run with lower cloud accuracy (0.50 < 0.80) produces cloud-v2 & v3, keeping cloud-v1 active
+    cloud_acc_box["rw"] = 0.50
+    job2 = manager.enqueue_job(
+        model_type="all", min_new_samples=0, dry_run=False, notes="second run"
+    )
+    manager.execute_job(job2["job_id"])
+
+    job2_resp = client.get(f"/training/status/{job2['job_id']}").json()
+    assert job2_resp["status"] == "completed"
+    assert job2_resp["produced_versions"] == ["cloud-v2", "v3"]
+    assert client.get("/models/latest?target=cloud").json()["version"] == "cloud-v1"
+    cloud_v2_row = app.state.db.get_model_version("cloud-v2")
+    assert cloud_v2_row is not None
+    assert cloud_v2_row["is_active"] is False
+    assert cloud_v2_row["approved"] is False
