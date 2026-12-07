@@ -16,8 +16,8 @@
 
 ## Remaining (Pre-Submission Group Actions)
 
-- [ ] Commit trained mobile `.tflite` artifacts (`models/mobile/mobilenet_v1.tflite`, `mobilenet_v2.tflite`) and `results/` metrics/plots so fresh clones and Render deployments work out of the box
-- [ ] Deploy `Dockerfile` / `render.yaml` to free-tier cloud host (Render) and record live URL & `scripts/verify_cloud_deployment.py` latency log in `docs/CLOUD_DEPLOYMENT.md`
+- [x] Deploy `Dockerfile` / `render.yaml` to Render (`https://ecosort-backend-gakv.onrender.com`) and record live `/health` & `/feedback` verification in `docs/CLOUD_DEPLOYMENT.md`
+- [ ] Commit trained mobile `.tflite` artifacts (`models/mobile/mobilenet_v1.tflite`, `mobilenet_v2.tflite`) and `results/` metrics/plots so Render auto-redeploys with `v2` (`200 OK` on `/models/latest`), then re-run `scripts/verify_cloud_deployment.py --verify-download` and verify Android OTA `v2` over mobile data/Wi-Fi
 - [ ] Ensure every team member commits at least once (Hernaez, Liwanag, Tamayo) with `Co-authored-by:` trailers where shared, and confirm the GitHub repository is set to **Public**
 - [ ] Capture actual smartphone packaging photos & record on-device Android V1/V2 inference latency during final dry run
 - [ ] Export `docs/ACM_TECHNICAL_REPORT.md` into final 5–7 page ACM PDF template and rehearse the 15-minute live demonstration

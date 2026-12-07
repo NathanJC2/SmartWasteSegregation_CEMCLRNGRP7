@@ -41,15 +41,18 @@ Paste the Markdown output into the log below after deploying:
 
 ### Live Cloud Deployment Verification Log
 
-- **Live URL:** `https://<pending-render-deploy>.onrender.com`
-- **Verified On:** *(pending deployment)*
+- **Live URL:** `https://ecosort-backend-gakv.onrender.com`
+- **Verified On (UTC):** `2026-12-07T21:22:44Z`
+- **Command Run:** `python scripts/verify_cloud_deployment.py --url https://ecosort-backend-gakv.onrender.com --check-feedback --timeout 60`
 
 | Endpoint | HTTP Status | Latency (ms) | Result | Notes |
-|---|---|---:|---|---|
-| `GET /health` | *pending* | *pending* | *pending* | *pending* |
-| `GET /models/latest` | *pending* | *pending* | *pending* | *pending* |
-| `GET /models/download/v2` | *pending* | *pending* | *pending* | *pending* |
-| `POST /feedback` | *pending* | *pending* | *pending* | *pending* |
+|---|---:|---:|---|---|
+| `GET /health` | 200 | 617.29 | PASS | `active_model=None, db=True` |
+| `GET /models/latest` | 404 | 224.39 | EXPECTED (Pending `.tflite`) | `{"detail":"No active approved mobile model version is registered"}` |
+| `POST /feedback` | 201 | 337.21 | PASS | `client_submission_id=cloud-smoke-4ee5a4c71e76` (persisted; `GET /dataset/stats` confirmed `incoming_verified=1`) |
+| `GET /dataset/stats` | 200 | — | PASS | Confirmed `incoming_total=1, incoming_verified=1, by_source={"cloud_smoke_test": 1}` |
+
+> **Note on `/models/latest` (`404`):** `GET /models/latest` currently returns `404` solely because `models/mobile/mobilenet_v1.tflite` and `models/mobile/mobilenet_v2.tflite` have not yet been committed to GitHub. Once those `.tflite` files are pushed, Render will auto-redeploy and `GET /models/latest` will immediately return `200 OK` serving `v2`. Afterward, re-run with `--verify-download` and test live feedback upload + OTA `v2` download from the Android app over mobile data/Wi-Fi.
 
 ## 5. Connect the Android Mobile App
 
