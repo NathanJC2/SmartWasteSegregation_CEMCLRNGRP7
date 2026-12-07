@@ -38,6 +38,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     storage = LocalFileStorage(cfg.storage_dir)
     registry = ModelRegistryService(db, cfg)
     registry.bootstrap_default_model()
+    registry.bootstrap_cloud_model()
     training_manager = TrainingManager(db, cfg)
 
     app.state.settings = cfg

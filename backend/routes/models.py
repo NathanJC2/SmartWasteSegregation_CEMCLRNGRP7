@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import FileResponse
 
 from backend.routes.deps import get_db, get_model_registry, require_admin_token
@@ -17,6 +17,7 @@ def _to_model_response(record: dict[str, Any]) -> ModelVersionResponse:
     version = str(record["version"])
     return ModelVersionResponse(
         version=version,
+        target=str(record.get("target", "mobile")),
         architecture=str(record["architecture"]),
         file_path=str(record["file_path"]),
         download_url=f"/models/download/{version}",
@@ -34,19 +35,26 @@ def _to_model_response(record: dict[str, Any]) -> ModelVersionResponse:
 
 
 @router.get("/models/latest", response_model=ModelVersionResponse)
-def get_latest_model(db: Database = Depends(get_db)) -> ModelVersionResponse:
-    record = db.get_latest_active_model()
+def get_latest_model(
+    target: str = Query(default="mobile", pattern="^(mobile|cloud)$"),
+    db: Database = Depends(get_db),
+) -> ModelVersionResponse:
+    record = db.get_latest_active_model(target=target)
     if not record:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="No active approved model version is registered",
+            detail=f"No active approved {target} model version is registered",
         )
     return _to_model_response(record)
 
 
 @router.get("/models/versions", response_model=list[ModelVersionResponse])
-def list_models(db: Database = Depends(get_db)) -> list[ModelVersionResponse]:
-    return [_to_model_response(row) for row in db.list_model_versions()]
+def list_models(
+    target: str = Query(default="mobile", pattern="^(mobile|cloud|all)$"),
+    db: Database = Depends(get_db),
+) -> list[ModelVersionResponse]:
+    db_target = None if target == "all" else target
+    return [_to_model_response(row) for row in db.list_model_versions(target=db_target)]
 
 
 @router.post(
@@ -62,6 +70,7 @@ def publish_model(
     try:
         record = registry.publish_model(
             version=payload.version,
+            target=payload.target,
             architecture=payload.architecture,
             file_name=payload.file_name,
             preprocessing=payload.preprocessing,

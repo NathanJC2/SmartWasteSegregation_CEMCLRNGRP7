@@ -9,6 +9,7 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     active_model_version: str | None = None
+    active_cloud_model_version: str | None = None
     verified_feedback_count: int = 0
     database_ready: bool = True
 
@@ -74,6 +75,7 @@ class TrainingJobResponse(BaseModel):
     triggered_samples: int
     notes: str | None = None
     error_message: str | None = None
+    produced_versions: list[str] = Field(default_factory=list)
     created_at: str
     started_at: str | None = None
     finished_at: str | None = None
@@ -85,6 +87,7 @@ class TrainingStatusListResponse(BaseModel):
 
 class ModelVersionResponse(BaseModel):
     version: str
+    target: str = "mobile"
     architecture: str
     file_path: str
     download_url: str
@@ -102,6 +105,7 @@ class ModelVersionResponse(BaseModel):
 
 class ModelPublishRequest(BaseModel):
     version: str = Field(min_length=1, max_length=64, pattern="^[A-Za-z0-9._-]+$")
+    target: str = Field(default="mobile", pattern="^(mobile|cloud)$")
     architecture: str = Field(default="MobileNetV3-Small", min_length=1, max_length=64)
     file_name: str = Field(min_length=1, max_length=255)
     preprocessing: str = Field(default="rgb_224x224_float32_0_255")

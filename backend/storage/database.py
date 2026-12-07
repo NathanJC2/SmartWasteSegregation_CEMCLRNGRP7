@@ -66,6 +66,7 @@ class Database:
                     triggered_samples INTEGER NOT NULL,
                     notes TEXT,
                     error_message TEXT,
+                    produced_versions TEXT,
                     created_at TEXT NOT NULL,
                     started_at TEXT,
                     finished_at TEXT
@@ -73,6 +74,7 @@ class Database:
 
                 CREATE TABLE IF NOT EXISTS model_versions (
                     version TEXT PRIMARY KEY,
+                    target TEXT NOT NULL DEFAULT 'mobile',
                     architecture TEXT NOT NULL,
                     file_path TEXT NOT NULL,
                     sha256 TEXT NOT NULL,
@@ -88,6 +90,16 @@ class Database:
                 );
                 """
             )
+            for table, column, col_def in (
+                ("model_versions", "target", "TEXT NOT NULL DEFAULT 'mobile'"),
+                ("training_jobs", "produced_versions", "TEXT"),
+            ):
+                existing_cols = {
+                    row["name"]
+                    for row in conn.execute(f"PRAGMA table_info({table})").fetchall()
+                }
+                if column not in existing_cols:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {col_def}")
 
     def ping(self) -> bool:
         with self._connect() as conn:
@@ -239,6 +251,7 @@ class Database:
         *,
         status: str,
         error_message: str | None = None,
+        produced_versions: str | None = None,
         started_at: str | None = None,
         finished_at: str | None = None,
     ) -> dict[str, Any] | None:
@@ -253,11 +266,12 @@ class Database:
                 UPDATE training_jobs
                 SET status = ?,
                     error_message = COALESCE(?, error_message),
+                    produced_versions = COALESCE(?, produced_versions),
                     started_at = COALESCE(?, started_at),
                     finished_at = COALESCE(?, finished_at)
                 WHERE job_id = ?
                 """,
-                (status, error_message, started_at, finished_at, job_id),
+                (status, error_message, produced_versions, started_at, finished_at, job_id),
             )
             row = conn.execute(
                 "SELECT * FROM training_jobs WHERE job_id = ?", (job_id,)
@@ -289,6 +303,7 @@ class Database:
         self,
         *,
         version: str,
+        target: str = "mobile",
         architecture: str,
         file_path: str,
         sha256: str,
@@ -304,15 +319,16 @@ class Database:
         created_at = utc_now_iso()
         with self._connect() as conn:
             if is_active:
-                conn.execute("UPDATE model_versions SET is_active = 0")
+                conn.execute("UPDATE model_versions SET is_active = 0 WHERE target = ?", (target,))
             conn.execute(
                 """
                 INSERT INTO model_versions (
-                    version, architecture, file_path, sha256, size_bytes,
+                    version, target, architecture, file_path, sha256, size_bytes,
                     input_shape_json, input_dtype, preprocessing, class_names_json,
                     metrics_json, is_active, approved, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(version) DO UPDATE SET
+                    target = excluded.target,
                     architecture = excluded.architecture,
                     file_path = excluded.file_path,
                     sha256 = excluded.sha256,
@@ -327,6 +343,7 @@ class Database:
                 """,
                 (
                     version,
+                    target,
                     architecture,
                     file_path,
                     sha256,
@@ -347,10 +364,11 @@ class Database:
         assert row is not None
         return self._decode_model_row(row)
 
-    def get_latest_active_model(self) -> dict[str, Any] | None:
+    def get_latest_active_model(self, target: str = "mobile") -> dict[str, Any] | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT * FROM model_versions WHERE is_active = 1 AND approved = 1 ORDER BY created_at DESC LIMIT 1"
+                "SELECT * FROM model_versions WHERE is_active = 1 AND approved = 1 AND target = ? ORDER BY created_at DESC LIMIT 1",
+                (target,),
             ).fetchone()
         return self._decode_model_row(row) if row else None
 
@@ -361,11 +379,17 @@ class Database:
             ).fetchone()
         return self._decode_model_row(row) if row else None
 
-    def list_model_versions(self) -> list[dict[str, Any]]:
+    def list_model_versions(self, target: str | None = "mobile") -> list[dict[str, Any]]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM model_versions ORDER BY created_at DESC"
-            ).fetchall()
+            if target is None:
+                rows = conn.execute(
+                    "SELECT * FROM model_versions ORDER BY created_at DESC"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM model_versions WHERE target = ? ORDER BY created_at DESC",
+                    (target,),
+                ).fetchall()
         return [self._decode_model_row(r) for r in rows]
 
     @staticmethod

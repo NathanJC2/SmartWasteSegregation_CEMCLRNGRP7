@@ -37,12 +37,30 @@ class Settings:
     max_upload_bytes: int
     log_level: str
     allowed_origins: tuple[str, ...]
+    cloud_model_dir: Path | None = None
+    results_dir: Path | None = None
+
+    def __post_init__(self) -> None:
+        if self.cloud_model_dir is None:
+            object.__setattr__(
+                self,
+                "cloud_model_dir",
+                (self.repo_root / "models" / "cloud").resolve(),
+            )
+        if self.results_dir is None:
+            object.__setattr__(
+                self,
+                "results_dir",
+                (self.repo_root / "results").resolve(),
+            )
 
     @classmethod
     def from_env(cls, repo_root: Path = REPO_ROOT) -> Settings:
         database_url = os.getenv("ECOSORT_DATABASE_URL", "sqlite:///./ecosort.db")
         storage_dir = os.getenv("ECOSORT_STORAGE_DIR", "./data/incoming")
         model_dir = os.getenv("ECOSORT_MODEL_DIR", "./models/mobile")
+        cloud_model_dir = os.getenv("ECOSORT_CLOUD_MODEL_DIR", "./models/cloud")
+        results_dir = os.getenv("ECOSORT_RESULTS_DIR", "./results")
         labels_path = os.getenv("ECOSORT_LABELS_PATH", "./configs/labels.json")
         stats_path = os.getenv("ECOSORT_STATS_PATH", "./results/dataset_statistics.json")
         admin_token = os.getenv("ECOSORT_ADMIN_TOKEN", "").strip()
@@ -56,6 +74,8 @@ class Settings:
             database_path=_parse_sqlite_url(database_url, repo_root),
             storage_dir=_resolve_path(storage_dir, repo_root),
             model_dir=_resolve_path(model_dir, repo_root),
+            cloud_model_dir=_resolve_path(cloud_model_dir, repo_root),
+            results_dir=_resolve_path(results_dir, repo_root),
             labels_path=_resolve_path(labels_path, repo_root),
             stats_path=_resolve_path(stats_path, repo_root),
             admin_token=admin_token,
