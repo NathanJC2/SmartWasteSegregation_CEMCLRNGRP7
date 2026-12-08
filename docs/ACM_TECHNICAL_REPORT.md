@@ -22,6 +22,12 @@ Identifying the correct category of household waste can be difficult, especially
 
 EcoSort addresses this problem through image classification. Users can capture a photo or select an image from their phone’s gallery to receive a predicted waste category and corresponding segregation guidance.
 
+The project also addresses the limitations of using a fixed mobile model. A model trained on one dataset may perform differently when tested on images from another source. EcoSort therefore combines on-device classification with a cloud backend that receives feedback, supports model retraining, and manages updated model versions.
+
+The main objectives are to develop an Android waste classification application, support offline feedback submission, implement a backend for managing incoming data, and provide a workflow for training and distributing updated models.
+
+
+
 
 ---
 
