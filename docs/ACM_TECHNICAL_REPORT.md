@@ -18,11 +18,10 @@ Keywords: Waste Segregation, Image Classification, MobileNetV3-Small, EfficientN
 
 ## 1. Introduction 
 
-Solid waste management in Philippine households is complicated by diverse packaging materials—PET bottles, tin cans, corrugated cartons, glass jars, clean paper, and multi-layer residual plastics—that are frequently mixed at the point of disposal. Once recyclables are contaminated by food residue or residual trash, recovery at barangay Materials Recovery Facilities (MRFs) becomes costly or impossible.
+Identifying the correct category of household waste can be difficult, especially when different materials and packaging are mixed together. Items such as plastic containers, paper, cardboard, glass, and metal may be incorrectly disposed of when users are unsure how to classify them.
 
-A practical decision-support assistant must satisfy two competing constraints:
-1. **Accessibility & Offline Availability**: Users sort waste in kitchens, garages, or outdoors where mobile internet may be intermittent or unavailable. Inference must run locally on a smartphone without cloud round-trips.
-2. **Continuous Adaptation**: A model trained solely on one dataset generalizes poorly to different lighting, backgrounds, or packaging styles (demonstrated by V1's `37.60%` cross-domain accuracy on `TrashNet`). The system therefore needs a feedback loop that collects user-verified corrections in the cloud, retrains models, and pushes verified updates back to the mobile client.
+EcoSort addresses this problem through image classification. Users can capture a photo or select an image from their phone’s gallery to receive a predicted waste category and corresponding segregation guidance.
+
 
 ---
 
