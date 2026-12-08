@@ -117,6 +117,7 @@ EcoSort uses two publicly available datasets: RealWaste and TrashNet. The system
 
 ### 3.1 RealWaste
 RealWaste contains 4,752 images across nine original categories. After excluding unsupported categories, 3,587 images were retained for the project.
+
 The dataset was divided into:
 |Partition |Images   |
 |----------|--------:|
@@ -125,6 +126,24 @@ The dataset was divided into:
 |Testing   |539      |
 |**Total** |**3,587**|
 
+### 3.2 TrashNet
+TrashNet originally contains 2,527 images. After duplicate and conflicting-label checks, 2,519 images were retained.
+
+The images were divided into:
+|Partition          |Images   |
+|-------------------|--------:|
+|Incoming simulation|1,758    |
+|Validation         |378      |
+|Testing            |383      |
+|**Total**          |**2,519**|
+
+The incoming images were submitted to the FastAPI backend to simulate mobile feedback. They are existing TrashNet images and were not personally collected from Filipino users.
+
+### 3.3 Data Preparation and Leakage Prevention
+The dataset preparation process includes image validation, label mapping, duplicate checking, and manifest generation.
+The training scripts use assert_no_test_leakage() to check that held-out test images are not included in training or validation data.
+
+### Class distribution
 ---
 
 ## 4. Machine Learning Implementation
