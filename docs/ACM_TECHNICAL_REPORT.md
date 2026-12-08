@@ -32,6 +32,18 @@ The main objectives are to develop an Android waste classification application, 
 ---
 
 ## 2. System Design & Computing Environments
+EcoSort consists of two computing environments connected through REST API endpoints: Mobile (Tier 1) and Cloud (Tier 2).
+
+### 2.1 Mobile Application (Tier 1)
+The Android application is developed using Flutter and uses MobileNetV3-Small converted to TensorFlow Lite for on-device classification. Users can capture an image using the camera or select one from the gallery. Images are processed as RGB inputs resized to 224 × 224 with float32 values ranging from 0 to 255. The application displays the predicted category, confidence score, class probabilities, and segregation guidance. Predictions below the configured 60% confidence threshold are flagged for the user. Users can confirm or correct predictions. Feedback is stored in a local queue when offline and synchronized with the backend when an internet connection becomes available.
+The application also includes a model management screen for checking updates, downloading and activating model versions, and rolling back to a previous version.
+
+EcoSort home screen
+<img width="167" height="326" alt="image" src="https://github.com/user-attachments/assets/ec7caab8-46fa-45dc-9a89-55b6f9c48b45" />
+
+EcoSort classification result
+<img width="168" height="338" alt="image" src="https://github.com/user-attachments/assets/3b70d9a8-7faf-4cd5-82f8-a293adc9ef85" />
+
 
 EcoSort integrates **Mobile (Tier 1)** and **Cloud (Tier 2)** computing environments, connected via a versioned REST API contract (`backend/` and `mobile/`).
 
