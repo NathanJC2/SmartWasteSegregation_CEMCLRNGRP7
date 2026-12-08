@@ -115,13 +115,15 @@ EcoSort uses two publicly available datasets: RealWaste and TrashNet. The system
 * Plastic
 * Trash
 
-
-EcoSort combines two public datasets under a canonical six-class taxonomy (`configs/labels.json`: `Cardboard=0, Glass=1, Metal=2, Paper=3, Plastic=4, Trash=5`):
-
-1. **RealWaste (Primary Baseline Dataset)**: `4,752` discovered images across nine original folders. Three unsupported categories (`Food Organics`: `411`, `Textile Trash`: `318`, `Vegetation`: `436`) totaling `1,165` images were excluded, while `Miscellaneous Trash` was mapped to `Trash`. All `3,587` remaining images passed full RGB decode verification (`0` corrupt), yielding **2,510 train**, **538 validation**, and **539 test** images via stratified `70/15/15` splitting (`seed=42`).
-2. **TrashNet (Secondary / Simulated Incoming Dataset)**: `2,527` discovered images (`0` corrupt, `0` excluded). After global deduplication across both datasets (`3` exact-hash groups, `3` decoded-pixel groups, `29` perceptual-hash links at Hamming distance ≤ 2), `3` conflicting-label groups (`7` images) and `1` cross-dataset duplicate (`TrashNet` copy) were quarantined, leaving **2,519** usable images split into **1,758 incoming**, **378 validation**, and **383 test** partitions.
-
-To preserve academic integrity, **TrashNet is explicitly disclosed as simulated incoming mobile data** rather than personally collected photographs. Rather than copying files into a training folder, `scripts/simulate_incoming_ingestion.py` ran local `mobilenet_v1.tflite` inference on all `1,758` `incoming` images and streamed them in batches of `50` through the live FastAPI `POST /feedback/batch` endpoint (`1,758 / 1,758` accepted, `100%` ingestion success rate, `96.29 s` total duration, `54.77 ms` mean per-image end-to-end ingestion latency). Before every cloud and V2 training run, `assert_no_test_leakage()` verified zero SHA-256 or decoded-pixel overlap against both fixed test sets (`539` RealWaste + `383` TrashNet).
+### 3.1 RealWaste
+RealWaste contains 4,752 images across nine original categories. After excluding unsupported categories, 3,587 images were retained for the project.
+The dataset was divided into:
+|Partition |Images   |
+|----------|--------:|
+|Training  |2,510    |
+|Validation|538      |
+|Testing   |539      |
+|**Total** |**3,587**|
 
 ---
 
