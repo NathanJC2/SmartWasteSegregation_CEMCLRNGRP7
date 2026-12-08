@@ -48,3 +48,10 @@ Thumbs.db
 
 # Jupyter
 .ipynb_checkpoints/
+
+# Visual Studio local files
+.vs/
+
+# Raw datasets
+realWaste/
+dataset-resized/
