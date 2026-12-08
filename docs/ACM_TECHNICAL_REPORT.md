@@ -56,6 +56,22 @@ The backend supports two model workflows:
 The backend provides endpoints for feedback submission, batch ingestion, prediction, training, model publication, and model downloads.
 Before publication, updated mobile models undergo accuracy and TensorFlow Lite compatibility checks. The mobile application can retrieve approved model information, download the model, verify its SHA-256 checksum, and activate it.
 
+### 2.3 System Architecture
+
+### 2.4 Technologies Used 
+|Component         |Technology       |Purpose                         |
+|------------------|-----------------|--------------------------------|
+|Mobile application|Flutter          |Android interface               |
+|Mobile inference  |TensorFlow Lite  |On-device classification        |
+|Mobile model      |MobileNetV3-Small|Lightweight image classification|
+|Backend           |Python, FastAPI  |API and data processing         |
+|Database          |SQLite           |Feedback and model records      |
+|Cloud model       |EfficientNetB0   |Cloud-based classification      |
+|Image storage     |LocalFileStorage |Submitted image storage         |
+
+MobileNetV3-Small was selected for mobile deployment because of its compact size, while EfficientNetB0 provides a higher-capacity model for cloud processing.
+
+
 
 EcoSort integrates **Mobile (Tier 1)** and **Cloud (Tier 2)** computing environments, connected via a versioned REST API contract (`backend/` and `mobile/`).
 
