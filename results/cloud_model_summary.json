@@ -1,0 +1,13 @@
+{
+  "architecture": "EfficientNetB0",
+  "device": "CPU",
+  "train_samples_realwaste": 2510,
+  "train_samples_incoming": 1758,
+  "train_samples_total": 4268,
+  "validation_samples_total": 916,
+  "training_duration_sec": 1668.76,
+  "parameter_count": 4057257,
+  "model_bytes": 29019875,
+  "realwaste_test_accuracy": 0.8608534322820037,
+  "trashnet_test_accuracy": 0.8537859007832899
+}

@@ -1,0 +1,71 @@
+{
+  "benchmark_environment": "Windows Desktop CPU (not on-device Android latency)",
+  "benchmark_sample_count": 30,
+  "models": {
+    "MobileNetV3_V1": {
+      "realwaste_test": {
+        "accuracy": 0.7087198515769945,
+        "macro_precision": 0.7195007505613201,
+        "macro_recall": 0.6871515162173685,
+        "macro_f1": 0.6951495984528839
+      },
+      "trashnet_test": {
+        "accuracy": 0.37597911227154046,
+        "macro_precision": 0.39058522603062834,
+        "macro_recall": 0.359016713002908,
+        "macro_f1": 0.3177912724639384
+      },
+      "training_duration": "20 epochs (20 recorded)",
+      "parameter_count": 942582,
+      "keras_size_mb": 4.171,
+      "tflite_size_mb": 3.572,
+      "keras_load_ms_desktop": 1868.34,
+      "tflite_load_ms_desktop": 12.65,
+      "tflite_mean_inference_ms_desktop": 3.838,
+      "keras_tflite_argmax_agreement": 1.0,
+      "keras_tflite_max_prob_diff": 3.2186508178710938e-06
+    },
+    "EfficientNetB0_Cloud": {
+      "realwaste_test": {
+        "accuracy": 0.8608534322820037,
+        "macro_precision": 0.8561987889976201,
+        "macro_recall": 0.8569407921180723,
+        "macro_f1": 0.854940666387006
+      },
+      "trashnet_test": {
+        "accuracy": 0.8537859007832899,
+        "macro_precision": 0.8162392440826379,
+        "macro_recall": 0.7672062442079698,
+        "macro_f1": 0.7674246411061022
+      },
+      "training_duration_sec": 1668.76,
+      "parameter_count": 4057257,
+      "keras_size_mb": 27.676,
+      "keras_load_ms_desktop": 2715.92,
+      "keras_mean_inference_ms_desktop": 397.573
+    },
+    "MobileNetV3_V2": {
+      "realwaste_test": {
+        "accuracy": 0.8070500927643784,
+        "macro_precision": 0.8154703222688808,
+        "macro_recall": 0.7986158745703541,
+        "macro_f1": 0.8042851110246709
+      },
+      "trashnet_test": {
+        "accuracy": 0.8537859007832899,
+        "macro_precision": 0.8176065946464428,
+        "macro_recall": 0.7865599335314607,
+        "macro_f1": 0.7932757011268926
+      },
+      "training_duration_sec": 624.99,
+      "parameter_count": 942582,
+      "keras_size_mb": 9.586,
+      "tflite_size_mb": 3.578,
+      "keras_load_ms_desktop": 1633.03,
+      "tflite_load_ms_desktop": 6.16,
+      "tflite_mean_inference_ms_desktop": 3.541,
+      "keras_tflite_argmax_agreement": 1.0,
+      "keras_tflite_max_prob_diff": 5.245208740234375e-06
+    }
+  }
+}

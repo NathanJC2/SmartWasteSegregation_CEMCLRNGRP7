@@ -1,0 +1,14 @@
+{
+  "architecture": "MobileNetV3-Small (V2)",
+  "device": "CPU",
+  "train_samples_realwaste": 2510,
+  "train_samples_incoming": 1758,
+  "train_samples_total": 4268,
+  "validation_samples_total": 916,
+  "training_duration_sec": 624.99,
+  "parameter_count": 942582,
+  "keras_model_bytes": 10051679,
+  "tflite_model_bytes": 3751552,
+  "realwaste_test_accuracy": 0.8070500927643784,
+  "trashnet_test_accuracy": 0.8537859007832899
+}

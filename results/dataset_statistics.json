@@ -1,0 +1,117 @@
+{
+  "seed": 42,
+  "class_mapping": {
+    "Cardboard": 0,
+    "Glass": 1,
+    "Metal": 2,
+    "Paper": 3,
+    "Plastic": 4,
+    "Trash": 5
+  },
+  "datasets": {
+    "RealWaste": {
+      "scan_status": {
+        "discovered": 4752,
+        "corrupt": 0,
+        "corrupt_files": [],
+        "excluded_unsupported_count": 1165,
+        "excluded_by_folder": {
+          "Food Organics": 411,
+          "Textile Trash": 318,
+          "Vegetation": 436
+        },
+        "usable_before_dedup": 3587
+      },
+      "usable_images": 3587,
+      "split_category_counts": {
+        "test": {
+          "Cardboard": 69,
+          "Glass": 63,
+          "Metal": 119,
+          "Paper": 75,
+          "Plastic": 139,
+          "Trash": 74
+        },
+        "train": {
+          "Cardboard": 323,
+          "Glass": 294,
+          "Metal": 553,
+          "Paper": 350,
+          "Plastic": 644,
+          "Trash": 346
+        },
+        "validation": {
+          "Cardboard": 69,
+          "Glass": 63,
+          "Metal": 118,
+          "Paper": 75,
+          "Plastic": 138,
+          "Trash": 75
+        }
+      },
+      "category_counts": {
+        "Cardboard": 461,
+        "Glass": 420,
+        "Metal": 790,
+        "Paper": 500,
+        "Plastic": 921,
+        "Trash": 495
+      }
+    },
+    "TrashNet": {
+      "scan_status": {
+        "discovered": 2527,
+        "corrupt": 0,
+        "corrupt_files": [],
+        "excluded_unsupported_count": 0,
+        "excluded_by_folder": {},
+        "usable_before_dedup": 2527
+      },
+      "usable_images": 2519,
+      "split_category_counts": {
+        "incoming": {
+          "Cardboard": 283,
+          "Glass": 347,
+          "Metal": 286,
+          "Paper": 410,
+          "Plastic": 336,
+          "Trash": 96
+        },
+        "test": {
+          "Cardboard": 60,
+          "Glass": 75,
+          "Metal": 61,
+          "Paper": 95,
+          "Plastic": 72,
+          "Trash": 20
+        },
+        "validation": {
+          "Cardboard": 60,
+          "Glass": 74,
+          "Metal": 62,
+          "Paper": 89,
+          "Plastic": 72,
+          "Trash": 21
+        }
+      },
+      "category_counts": {
+        "Cardboard": 403,
+        "Glass": 496,
+        "Metal": 409,
+        "Paper": 594,
+        "Plastic": 480,
+        "Trash": 137
+      }
+    }
+  },
+  "integrity": {
+    "phash_threshold": 2,
+    "exact_duplicate_groups": 3,
+    "decoded_duplicate_groups": 3,
+    "near_duplicate_links": 29,
+    "conflicting_label_groups": 3,
+    "conflicting_label_images_quarantined": 7,
+    "cross_dataset_duplicate_groups": 1,
+    "cross_dataset_trashnet_quarantined": 1
+  }
+}

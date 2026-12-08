@@ -1,0 +1,10 @@
+{
+  "phash_threshold": 2,
+  "exact_duplicate_groups": 3,
+  "decoded_duplicate_groups": 3,
+  "near_duplicate_links": 29,
+  "conflicting_label_groups": 3,
+  "conflicting_label_images_quarantined": 7,
+  "cross_dataset_duplicate_groups": 1,
+  "cross_dataset_trashnet_quarantined": 1
+}

@@ -1,0 +1,81 @@
+{
+  "approved_by_gate": true,
+  "gate_notes": [],
+  "forced": false,
+  "published_record": {
+    "version": "v2",
+    "architecture": "MobileNetV3-Small",
+    "file_path": "mobilenet_v2.tflite",
+    "download_url": "/models/download/v2",
+    "sha256": "fd1c12e0450f0d603b35eee6c64616844edc16756bf4218e38e22c1eb5d0b646",
+    "size_bytes": 3751552,
+    "input_shape": [
+      1,
+      224,
+      224,
+      3
+    ],
+    "input_dtype": "float32",
+    "preprocessing": "rgb_224x224_float32_0_255",
+    "class_names": [
+      "Cardboard",
+      "Glass",
+      "Metal",
+      "Paper",
+      "Plastic",
+      "Trash"
+    ],
+    "metrics": {
+      "realwaste": {
+        "accuracy": 0.8070500927643784,
+        "macro_f1": 0.8042851110246709
+      },
+      "trashnet": {
+        "accuracy": 0.8537859007832899,
+        "macro_f1": 0.7932757011268926
+      },
+      "max_tflite_difference": 1.430511474609375e-06
+    },
+    "is_active": true,
+    "approved": true,
+    "created_at": "2026-12-06T16:59:51.020096+00:00"
+  },
+  "latest_active_model": {
+    "version": "v2",
+    "architecture": "MobileNetV3-Small",
+    "file_path": "mobilenet_v2.tflite",
+    "download_url": "/models/download/v2",
+    "sha256": "fd1c12e0450f0d603b35eee6c64616844edc16756bf4218e38e22c1eb5d0b646",
+    "size_bytes": 3751552,
+    "input_shape": [
+      1,
+      224,
+      224,
+      3
+    ],
+    "input_dtype": "float32",
+    "preprocessing": "rgb_224x224_float32_0_255",
+    "class_names": [
+      "Cardboard",
+      "Glass",
+      "Metal",
+      "Paper",
+      "Plastic",
+      "Trash"
+    ],
+    "metrics": {
+      "realwaste": {
+        "accuracy": 0.8070500927643784,
+        "macro_f1": 0.8042851110246709
+      },
+      "trashnet": {
+        "accuracy": 0.8537859007832899,
+        "macro_f1": 0.7932757011268926
+      },
+      "max_tflite_difference": 1.430511474609375e-06
+    },
+    "is_active": true,
+    "approved": true,
+    "created_at": "2026-12-06T16:59:51.020096+00:00"
+  }
+}
