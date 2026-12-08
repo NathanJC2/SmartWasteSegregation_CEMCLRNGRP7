@@ -71,39 +71,6 @@ Before publication, updated mobile models undergo accuracy and TensorFlow Lite c
 
 MobileNetV3-Small was selected for mobile deployment because of its compact size, while EfficientNetB0 provides a higher-capacity model for cloud processing.
 
-
-
-EcoSort integrates **Mobile (Tier 1)** and **Cloud (Tier 2)** computing environments, connected via a versioned REST API contract (`backend/` and `mobile/`).
-
-```text
-Tier 1 (Flutter Android + LiteRT/TFLite)
-  Camera / Gallery -> RGB 224x224 Float32 [0..255] -> MobileNetV3-Small TFLite
-  -> Confidence Check (<60% warning) + Segregation Guide
-  -> Confirm / Correct -> Persistent Offline Queue (feedback_queue.json)
-  -> [When Online] Multipart POST /feedback -> Tier 2 FastAPI
-
-Tier 2 (FastAPI + SQLite + TensorFlow/Keras)
-  POST /feedback(/batch) -> Image Decode + Hash Dedup + Conflict Quarantine
-  -> SQLite (feedback, training_jobs, model_versions [mobile/cloud]) + Image Storage
-  -> EfficientNetB0 Cloud Training (05_train_cloud_model.py -> POST /predict)
-  -> MobileNetV3-Small Retraining (06_retrain_mobile_model.py -> unapproved candidate vN)
-  -> TFLite Export & Parity Check (04_export_tflite.py)
-  -> Approval Gate & Publish (07_publish_model.py -> POST /models/publish)
-  -> [Tier 1 OTA Check] GET /models/latest + SHA-256 Download + Activation / Rollback
-```
-
-Each `/train` run allocates a fresh version (`cloud-vN` / `vN`) and registers mobile outputs as unapproved candidates until `07_publish_model.py` passes the accuracy and TFLite parity gates, ensuring published artifacts and SHA-256 digests are never overwritten.
-
-### Justification of Key Implementation Decisions
-
-| Decision | Choice | Justification |
-|---|---|---|
-| Mobile Framework & Runtime | Flutter + `tflite_flutter` (`LiteRT 1.4.0`) | Cross-platform Dart UI with native on-device TFLite inference, `noCompress "tflite"` APK packaging, and offline persistence. |
-| Mobile Backbone | `MobileNetV3-Small` (`942,582` params, `3.58 MB` `.tflite`) | Compact depthwise-separable architecture fast enough for sub-5 ms desktop CPU and responsive mobile inference. |
-| Cloud Backbone | `EfficientNetB0` (`4,057,257` params, `27.68 MB` `.keras`) | Over `4.3×` the parameter count of `MobileNetV3-Small`, providing a higher-capacity cloud benchmark on Tier 2. |
-| Standardized Preprocessing | `include_preprocessing=True`, RGB `224×224` `float32` `[0, 255]` | Eliminates normalization drift between Python (`tf.data`), TFLite export, and Dart (`ImagePreprocessor`). |
-| Backend & Persistence | FastAPI + SQLite + `LocalFileStorage` | Clean protocol abstractions allow zero-cost local/cloud-VM deployment (`Dockerfile` / `render.yaml`) while remaining portable to cloud object storage and managed databases. |
-
 ---
 
 ## 3. Dataset and Data Preparation
@@ -148,17 +115,38 @@ The training scripts use assert_no_test_leakage() to check that held-out test im
 
 ## 4. Machine Learning Implementation
 
-- **Baseline Model V1 (`ml/02_train_baseline.py`)**: `MobileNetV3-Small` (frozen ImageNet backbone, `Dropout(0.2)`, `Dense(6, softmax)`), trained for `20` epochs on `RealWaste train` (`2,510` images) with Adam (`lr=1e-4`), sparse categorical cross-entropy, and training-only augmentation (horizontal flip, rotation `0.08`, zoom `0.10`).
-- **Cloud Model (`ml/05_train_cloud_model.py`)**: `EfficientNetB0` (`Dropout(0.3)`) trained on `RealWaste train` + `1,758` verified incoming images from `ecosort.db` (`4,268` total training images), validated on `RealWaste validation` + `TrashNet validation` (`916` images): `8` frozen-head epochs (`lr=1e-3`) followed by `3` fine-tuning epochs (`lr=1e-4`, top `30` layers unfrozen with `BatchNormalization` frozen).
-- **Updated Mobile Model V2 (`ml/06_retrain_mobile_model.py`)**: `MobileNetV3-Small` trained on the same `4,268` training and `916` validation images (`10` frozen-head epochs at `lr=1e-3` + `5` fine-tuning epochs at `lr=1e-4` with top `40` layers unfrozen, `BatchNormalization` frozen), then exported via `ml/04_export_tflite.py` and gated by `ml/07_publish_model.py`.
+### 4.1 MobileNetV3-Small V1
+The initial mobile model uses a pretrained ImageNet MobileNetV3-Small backbone, followed by global average pooling, dropout, and a six-class softmax output layer. It was trained for 20 epochs using the RealWaste training set. Training used the Adam optimizer, sparse categorical cross-entropy loss, and image augmentation. The trained model was exported to TensorFlow Lite for use in the Android application.
+
+### 4.2 EfficientNetB0 Cloud Model
+The cloud model uses EfficientNetB0 with ImageNet weights, global average pooling, dropout, and a six-class softmax output layer. As implemented in ml/05_train_cloud_model.py, training combines RealWaste training images with ingested feedback from the backend. The validation set combines RealWaste and TrashNet validation images. Training uses eight frozen-backbone epochs followed by three fine-tuning epochs. During fine-tuning, the top 30 layers are unfrozen while Batch Normalization layers remain frozen.
+
+### 4.3 MobileNetV3-Small V2
+The updated mobile model is implemented in ml/06_retrain_mobile_model.py. It uses the same MobileNetV3-Small architecture as V1 and incorporates ingested feedback into training. Training consists of ten frozen-backbone epochs followed by five fine-tuning epochs. The top 40 layers are unfrozen during fine-tuning, while Batch Normalization layers remain frozen. The resulting model is exported to TensorFlow Lite for mobile deployment.
+
+### 4.4 Model Export and Publication
+The Keras and TensorFlow Lite models use the same 224 × 224 RGB input configuration. The V2 model achieved 100% predicted-class agreement between Keras and TensorFlow Lite across 30 samples, with a maximum probability difference of 5.25 × 10⁻⁶. The publication script, ml/07_publish_model.py, checks the model’s input and output shapes, prediction difference, and performance against V1 before allowing publication.
 
 ---
 
 ## 5. System Integration & Challenges Encountered
 
-1. **Preprocessing Parity**: Early baseline code combined `include_preprocessing=False` with manual `mobilenet_v3.preprocess_input()`, risking double or mismatched scaling in Dart. Standardizing on `include_preprocessing=True` with raw `[0, 255]` `float32` RGB inputs aligned Python training, TFLite export, and Dart `ImagePreprocessor` (`100%` Keras-vs-TFLite argmax agreement).
-2. **Android Build Toolchain Compatibility**: Building `mobile/` with Flutter `3.50.2` uncovered a JDK 25 / Gradle 8.4 incompatibility, a Java/Kotlin JVM-target mismatch in plugins, and a duplicate `org.tensorflow.lite` Android manifest namespace in `tflite_flutter 0.11.0`. Resolving these via Temurin JDK 17, Gradle 9.5.0, subproject JVM target alignment, and upgrading to `tflite_flutter 0.12.1` (`LiteRT 1.4.0`) produced a verified debug APK (`182,799,603` bytes) deployed on a physical Samsung `SM S908E` Android device.
-3. **Cross-Platform Manifest Portability**: Early dataset manifests stored Windows absolute paths; converting `01_prepare_dataset.py` to emit repository-relative POSIX paths enabled seamless reuse across Windows and Linux/Google Colab.
+### 5.1 Mobile and Cloud Integration
+The mobile application communicates with the backend through REST API endpoints. Confirmed or corrected predictions can be queued locally and synchronized when connectivity becomes available.
+
+The backend validates incoming feedback, checks for duplicate submissions and conflicting labels, and stores accepted records for subsequent training.
+
+The Android application demonstration also showed successful feedback synchronization. The Cloud Sync Queue displayed confirmed entries with SYNCED statuses and reported two items synchronized with zero failures in the displayed session.
+
+Cloud synchronization queue
+
+Model and cloud settings
+
+### 5.2 Challenges Encountered
+* `Preprocessing Consistency`. Image preprocessing needed to remain consistent between training and mobile inference. The project standardized the model input configuration and verified Keras-to-TensorFlow Lite prediction agreement.
+* `Android Compatibility`. The mobile application required adjustments to its Android build configuration and TensorFlow Lite Flutter integration before it could run successfully on a physical Android device.
+* `Dataset Portability`. Dataset manifests initially relied on machine-specific file paths. Repository-relative paths were used to improve compatibility across development environments.
+Model Generalization. V1 performed considerably worse on TrashNet than on RealWaste. Incorporating incoming TrashNet images into training helped improve V2 performance on both test datasets.
 
 ---
 
