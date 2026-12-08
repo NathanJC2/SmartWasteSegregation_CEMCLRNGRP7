@@ -1,216 +1,203 @@
 # EcoSort: A Two-Tier Mobile and Cloud Machine Learning System for Household Waste Segregation
 
-**Course:** CEMCLRN - Group 7
-
+**Course:** CEMCLRN / MAC-LRN — Group 7  
 **Authors:** Nathan James Catapang, Raeka Estrelle Hernaez, Ram Miguel Liwanag, Paul Rhazzel Serrano, Chelsea Nichole Tamayo  
-
-**Repository:** `SmartWasteSegregation_CEMCLRNGRP7`
+**Affiliation:** De La Salle University, Manila, Philippines  
+**Repository:** `https://github.com/NathanJC2/SmartWasteSegregation_CEMCLRNGRP7`  
+**Live Tier 2 API:** `https://ecosort-backend-gakv.onrender.com`
 
 ---
 
 ## Abstract
 
-EcoSort is a two-tier machine learning system designed to assist household waste segregation through image classification. It consists of an Android application (Tier 1) and a FastAPI cloud backend (Tier 2). The mobile application uses a TensorFlow Lite version of MobileNetV3-Small to classify waste images locally, allowing classification without an internet connection. Users can confirm or correct predictions, with feedback queued locally when offline and synchronized when connectivity returns.
+Sorting household garbage accurately at home is difficult when packaging combines different materials and collection rules vary by barangay. **EcoSort** splits waste classification across two computing tiers: an offline Android mobile app (**Tier 1**) and a FastAPI cloud backend with a TensorFlow retraining pipeline (**Tier 2**). On the phone, a Flutter app runs a `MobileNetV3-Small` TensorFlow Lite model (`0.94M` parameters, `3.58 MB`) to classify photos into six classes (*Cardboard, Glass, Metal, Paper, Plastic, Trash*) without mobile data, then pairs the prediction with Philippine-specific preparation and disposal advice. When a user confirms or fixes a label, the photo queues locally and uploads once the device reconnects. On the server, FastAPI validates uploaded images, blocks duplicates, quarantines conflicting labels, runs `EfficientNetB0` (`4.06M` parameters) for server-side inference (`POST /predict`), retrains updated mobile candidates (`vN`) while keeping published checksums intact, and serves approved updates back to the app with SHA-256 verification and rollback. Trained initially on `RealWaste` (`3,587` usable images) and retrained using `1,758` `TrashNet` images streamed through the live `/feedback/batch` endpoint as simulated mobile feedback, `MobileNetV3-Small V2` raised held-out test accuracy from **70.87% to 80.71%** on `RealWaste` and from **37.60% to 85.38%** on `TrashNet` while running in **3.541 ms** on desktop CPU. The Tier 2 backend is live on Render (`GET /health` `200 OK` in `617.29 ms`, `POST /feedback` `201 Created` in `337.21 ms`).
 
-The backend manages feedback, model versions, and training workflows. It uses EfficientNetB0 for cloud-based classification and supports retraining MobileNetV3-Small for mobile deployment. Using the RealWaste and TrashNet datasets, MobileNetV3-Small V2 achieved 80.71% accuracy on RealWaste and 85.38% on TrashNet, compared with 70.87% and 37.60% from V1. The updated mobile model retained a size of approximately 3.58 MB.
-
-Keywords: Waste Segregation, Image Classification, MobileNetV3-Small, EfficientNetB0, Flutter, TensorFlow Lite, FastAPI
+**Keywords:** Waste Segregation, Multi-Tier Machine Learning, MobileNetV3-Small, EfficientNetB0, TensorFlow Lite, Flutter, FastAPI
 
 ---
 
-## 1. Introduction 
+## 1. Introduction & Problem Statement
 
-Identifying the correct category of household waste can be difficult, especially when different materials and packaging are mixed together. Items such as plastic containers, paper, cardboard, glass, and metal may be incorrectly disposed of when users are unsure how to classify them.
+In Philippine households, everyday waste mixes PET bottles, sardine and tuna cans, corrugated delivery boxes, glass jars, office paper, food-stained wrappers, and multi-layer coffee or shampoo sachets. Under Republic Act No. 9003 (Ecological Solid Waste Management Act of 2000), segregation at the source is required before pickup, yet once clean recyclables are mixed with wet food residue or residual trash, recovery at barangay Materials Recovery Facilities (MRFs) or local junkshops becomes impractical.
 
-EcoSort addresses this problem through image classification. Users can capture a photo or select an image from their phone’s gallery to receive a predicted waste category and corresponding segregation guidance.
+Building a practical sorting assistant for this setting brings two constraints that pull in opposite directions:
 
-The project also addresses the limitations of using a fixed mobile model. A model trained on one dataset may perform differently when tested on images from another source. EcoSort therefore combines on-device classification with a cloud backend that receives feedback, supports model retraining, and manages updated model versions.
+1. **Offline availability on an everyday smartphone:** People throw away packaging in kitchens, garages, or outdoors where mobile data may be slow or turned off. Image classification has to run locally on the phone without waiting on a server round-trip.
+2. **Adaptation after deployment:** A compact model trained on a single dataset rarely holds up when lighting, camera angles, or packaging styles change. Our baseline `MobileNetV3-Small V1` reached `70.87%` test accuracy on `RealWaste` but dropped to `37.60%` on `TrashNet`. The system needs a cloud feedback loop that collects verified corrections, trains both a larger cloud model and an updated mobile model, and ships verified updates back to phones over the air.
 
-The main objectives are to develop an Android waste classification application, support offline feedback submission, implement a backend for managing incoming data, and provide a workflow for training and distributing updated models.
-
-
-
+EcoSort addresses both constraints with four concrete objectives: (1) build a Flutter Android classifier that works completely offline, (2) queue user confirmations and label corrections locally until connectivity returns, (3) implement a FastAPI backend that validates incoming feedback, tracks dataset statistics, runs higher-capacity cloud inference, and triggers versioned retraining, and (4) deliver approved `.tflite` updates safely with checksum checks and rollback.
 
 ---
 
 ## 2. System Design & Computing Environments
-EcoSort consists of two computing environments connected through REST API endpoints: Mobile (Tier 1) and Cloud (Tier 2).
 
-### 2.1 Mobile Application (Tier 1)
-The Android application is developed using Flutter and uses MobileNetV3-Small converted to TensorFlow Lite for on-device classification. Users can capture an image using the camera or select one from the gallery. Images are processed as RGB inputs resized to 224 × 224 with float32 values ranging from 0 to 255. The application displays the predicted category, confidence score, class probabilities, and segregation guidance. Predictions below the configured 60% confidence threshold are flagged for the user. Users can confirm or correct predictions. Feedback is stored in a local queue when offline and synchronized with the backend when an internet connection becomes available.
-The application also includes a model management screen for checking updates, downloading and activating model versions, and rolling back to a previous version.
+EcoSort spans two computing environments—**Mobile (Tier 1)** and **Cloud (Tier 2)**—communicating over REST endpoints with a shared six-class label contract (`configs/labels.json`: `Cardboard=0, Glass=1, Metal=2, Paper=3, Plastic=4, Trash=5`).
 
-### EcoSort home screen
-<img width="267" height="476" alt="image" src="https://github.com/user-attachments/assets/ec7caab8-46fa-45dc-9a89-55b6f9c48b45" />
+### 2.1 Tier 1: Flutter Android Application
 
-### EcoSort classification result
-<img width="268" height="488" alt="image" src="https://github.com/user-attachments/assets/3b70d9a8-7faf-4cd5-82f8-a293adc9ef85" />
+The mobile client (`mobile/`) is built in Flutter using `tflite_flutter 0.12.1` (`LiteRT 1.4.0`). Users take a photo or pick one from the gallery. Before inference, `ImagePreprocessor` (`mobile/lib/services/image_preprocessor.dart`) decodes the image, resizes it to `224 × 224` RGB, and emits a `[1, 224, 224, 3]` `float32` tensor in `[0.0, 255.0]`.
 
-### 2.2 Cloud Backend (Tier 2)
-The backend is implemented using Python and FastAPI. It handles image submissions, feedback validation, model training, and model version management. SQLite stores feedback and model records, while LocalFileStorage manages submitted image files.
+The `ClassificationResultScreen` displays the top category, confidence bar, measured inference latency in milliseconds, per-class probabilities, and disposal instructions from `WasteCategoryGuide` (`mobile/lib/models/waste_category.dart`). Those instructions are written for Philippine disposal practices: rinsing and drying sardine or tuna cans, flattening clean delivery cartons, separating wet or greasy paper into residual waste, and noting that 3-in-1 coffee and shampoo sachets belong in *Residual Waste (Di-Nabubulok)* rather than regular rigid-plastic recycling. Any prediction below the `0.60` confidence threshold triggers a low-confidence prompt asking the user to double-check or fix the label.
 
-The backend supports two model workflows:
-* EfficientNetB0: Used for higher-capacity cloud classification and training.
-* MobileNetV3-Small: Retrained to produce updated models for mobile deployment.
+When the user taps **Confirm** or **Correct Label**, `FeedbackQueueService` appends the image path and metadata to `feedback_queue.json` on device storage. `AppController` listens to `connectivity_plus` events and uploads queued entries automatically via multipart `POST /feedback` once connectivity returns. On the **Model & Cloud Settings** screen (`mobile/lib/screens/model_info_screen.dart`), users can configure the backend URL, test `/health`, check `/models/latest`, download a new `.tflite` binary, verify its SHA-256 digest and `[1, 224, 224, 3]` tensor shape, activate it without reinstalling the APK, or roll back to the previous model.
 
-The backend provides endpoints for feedback submission, batch ingestion, prediction, training, model publication, and model downloads.
-Before publication, updated mobile models undergo accuracy and TensorFlow Lite compatibility checks. The mobile application can retrieve approved model information, download the model, verify its SHA-256 checksum, and activate it.
+| EcoSort Home Screen | EcoSort Classification Result |
+|:---:|:---:|
+| ![EcoSort home screen showing online status, active v2 badge, and 2 queued items](figures/app_home_screen.png) | ![EcoSort result screen predicting Paper at 98.3% confidence in 87 ms using v2](figures/app_classification_result.png) |
 
-### 2.3 System Architecture
+### 2.2 Tier 2: FastAPI Cloud Backend & ML Pipeline
 
-### 2.4 Technologies Used 
-|Component         |Technology       |Purpose                         |
-|------------------|-----------------|--------------------------------|
-|Mobile application|Flutter          |Android interface               |
-|Mobile inference  |TensorFlow Lite  |On-device classification        |
-|Mobile model      |MobileNetV3-Small|Lightweight image classification|
-|Backend           |Python, FastAPI  |API and data processing         |
-|Database          |SQLite           |Feedback and model records      |
-|Cloud model       |EfficientNetB0   |Cloud-based classification      |
-|Image storage     |LocalFileStorage |Submitted image storage         |
+The cloud tier (`backend/` and `ml/`) runs on Python 3.12 and FastAPI, backed by SQLite (`ecosort.db`) and `LocalFileStorage` (`data/incoming/`). It exposes eleven endpoints across health, inference, ingestion, training, and model distribution:
 
-MobileNetV3-Small was selected for mobile deployment because of its compact size, while EfficientNetB0 provides a higher-capacity model for cloud processing.
+- **Ingestion & Validation (`POST /feedback`, `POST /feedback/batch`, `GET /dataset/stats`):** `backend/services/validation.py` verifies each uploaded image by running Pillow's `img.verify()` and a full RGB decode, computes both file SHA-256 (`exact_hash`) and raw RGB pixel hash (`decoded_hash`), and validates predicted/corrected labels against `configs/labels.json`. Repeat submissions with the same `client_submission_id` or matching hash + label return `duplicate=true` without creating duplicate records. Uploads with the same image hash but a conflicting label are quarantined under `status="conflict"` (`_conflicts/`) so they never enter retraining.
+- **Target-Separated Model Registry (`GET /models/latest`, `GET /models/versions`, `POST /models/publish`, `GET /models/download/{version}`):** SQLite's `model_versions` table separates `target="mobile"` (`v1`, `v2`, ...) from `target="cloud"` (`cloud-v1`, ...). On startup, `ModelRegistryService` automatically registers `v1` and promotes `v2` when both `.tflite` binaries exist on disk while keeping `v1` downloadable for rollback. Downloads include the `X-Model-SHA256` and `X-Model-Version` headers.
+- **Server-Side Cloud Inference (`POST /predict`):** `CloudPredictor` (`backend/services/cloud_inference.py`) lazy-loads the active `EfficientNetB0` `.keras` model behind a thread lock, resizes uploaded images to `224 × 224` RGB `float32`, and returns class probabilities and server inference latency. If TensorFlow or a cloud checkpoint is absent (as in the slim free-tier Docker image), `/predict` fails explicitly with HTTP `503`.
+- **Admin-Gated Versioned Retraining (`POST /train`, `GET /training/status`):** Protected by `X-API-Key` (`ECOSORT_ADMIN_TOKEN`), `TrainingManager` runs `05_train_cloud_model.py` and `06_retrain_mobile_model.py` in the background. Each run receives a fresh version (`cloud-vN`, `vN`) so published artifacts and checksums are never overwritten. Newly retrained mobile models register as **unapproved candidates** (`approved=false`, `is_active=false`) until `07_publish_model.py` validates TFLite parity and accuracy gates. New cloud models auto-activate only if `RealWaste` accuracy does not drop below the current active cloud model.
 
----
+### 2.3 System Architecture & Data Flow
 
-## 3. Dataset and Data Preparation
-EcoSort uses two publicly available datasets: RealWaste and TrashNet. The system supports six categories defined in configs/labels.json:
-* Cardboard
-* Glass
-* Metal
-* Paper
-* Plastic
-* Trash
+![EcoSort two-tier system architecture and data flow between Tier 1 Android and Tier 2 FastAPI](figures/system_architecture.png)
 
-### 3.1 RealWaste
-RealWaste contains 4,752 images across nine original categories. After excluding unsupported categories, 3,587 images were retained for the project.
+Data flows through two closed loops. On the **collection loop**, a user classifies an item offline on Android, confirms or corrects the label, stores it in `feedback_queue.json`, and uploads it over HTTPS multipart `POST /feedback` once online; Tier 2 deduplicates the image and saves verified samples into SQLite and `data/incoming/`. On the **deployment loop**, Tier 2 retrains `EfficientNetB0` (`cloud-vN`) and `MobileNetV3-Small` (`vN`), verifies TFLite numerical agreement (`04_export_tflite.py`) and accuracy non-regression (`07_publish_model.py`), publishes `vN` to the registry, and lets Tier 1 pull, SHA-256 verify, and hot-swap the `.tflite` file via `GET /models/latest` and `GET /models/download/{version}`.
 
-The dataset was divided into:
-|Partition |Images   |
-|----------|--------:|
-|Training  |2,510    |
-|Validation|538      |
-|Testing   |539      |
-|**Total** |**3,587**|
+### 2.4 Design Decisions & Justifications
 
-### 3.2 TrashNet
-TrashNet originally contains 2,527 images. After duplicate and conflicting-label checks, 2,519 images were retained.
-
-The images were divided into:
-|Partition          |Images   |
-|-------------------|--------:|
-|Incoming simulation|1,758    |
-|Validation         |378      |
-|Testing            |383      |
-|**Total**          |**2,519**|
-
-The incoming images were submitted to the FastAPI backend to simulate mobile feedback. They are existing TrashNet images and were not personally collected from Filipino users.
-
-### 3.3 Data Preparation and Leakage Prevention
-The dataset preparation process includes image validation, label mapping, duplicate checking, and manifest generation.
-The training scripts use assert_no_test_leakage() to check that held-out test images are not included in training or validation data.
-
-[insert class distribution img]
----
-
-## 4. Machine Learning Implementation
-
-### 4.1 MobileNetV3-Small V1
-The initial mobile model uses a pretrained ImageNet MobileNetV3-Small backbone, followed by global average pooling, dropout, and a six-class softmax output layer. It was trained for 20 epochs using the RealWaste training set. Training used the Adam optimizer, sparse categorical cross-entropy loss, and image augmentation. The trained model was exported to TensorFlow Lite for use in the Android application.
-
-### 4.2 EfficientNetB0 Cloud Model
-The cloud model uses EfficientNetB0 with ImageNet weights, global average pooling, dropout, and a six-class softmax output layer. As implemented in ml/05_train_cloud_model.py, training combines RealWaste training images with ingested feedback from the backend. The validation set combines RealWaste and TrashNet validation images. Training uses eight frozen-backbone epochs followed by three fine-tuning epochs. During fine-tuning, the top 30 layers are unfrozen while Batch Normalization layers remain frozen.
-
-### 4.3 MobileNetV3-Small V2
-The updated mobile model is implemented in ml/06_retrain_mobile_model.py. It uses the same MobileNetV3-Small architecture as V1 and incorporates ingested feedback into training. Training consists of ten frozen-backbone epochs followed by five fine-tuning epochs. The top 40 layers are unfrozen during fine-tuning, while Batch Normalization layers remain frozen. The resulting model is exported to TensorFlow Lite for mobile deployment.
-
-### 4.4 Model Export and Publication
-The Keras and TensorFlow Lite models use the same 224 × 224 RGB input configuration. The V2 model achieved 100% predicted-class agreement between Keras and TensorFlow Lite across 30 samples, with a maximum probability difference of 5.25 × 10⁻⁶. The publication script, ml/07_publish_model.py, checks the model’s input and output shapes, prediction difference, and performance against V1 before allowing publication.
+| Design Choice | Selected Option | Justification |
+|---|---|---|
+| Mobile Framework & Runtime | Flutter + `tflite_flutter` (`LiteRT 1.4.0`) | Cross-platform UI paired with native on-device TFLite execution (`noCompress "tflite"`), local file persistence for offline queuing, and zero cloud bandwidth needed for inference. |
+| Tier 1 vs. Tier 2 Backbones | `MobileNetV3-Small` (`0.94M`) vs. `EfficientNetB0` (`4.06M`) | `MobileNetV3-Small` stays at `3.58 MB` and `3.54 ms` desktop CPU latency for mobile storage and battery limits, while `EfficientNetB0` (`4.3×` more parameters) provides higher capacity on Tier 2 (`POST /predict` and cloud evaluation). |
+| Input Preprocessing Contract | Built-in `include_preprocessing=True`, RGB `224×224` `float32` `[0, 255]` | Keeps normalization inside the exported model graph so Python `tf.data`, Keras evaluation, TFLite export, and Dart `ImagePreprocessor` share the exact same numeric range with zero scaling drift. |
+| Persistence & Deployment | FastAPI + SQLite + `LocalFileStorage` + slim Docker | Runs locally or on Render's free tier at zero cost without external managed databases, while `FileStorage` protocol boundaries keep migration to object storage straightforward. |
+| Versioned Candidate Gate | Separate `mobile`/`cloud` targets + `approved=false` candidates | Prevents a retraining job from overwriting an already published `mobilenet_v2.tflite` file or breaking its SHA-256 verification before `07_publish_model.py` clears the accuracy and parity checks. |
 
 ---
 
-## 5. System Integration & Challenges Encountered
+## 3. Data Engineering & Leakage Prevention
 
-### 5.1 Mobile and Cloud Integration
-The mobile application communicates with the backend through REST API endpoints. Confirmed or corrected predictions can be queued locally and synchronized when connectivity becomes available.
+EcoSort combines two public waste image datasets mapped onto the shared six-class taxonomy (`configs/labels.json`):
 
-The backend validates incoming feedback, checks for duplicate submissions and conflicting labels, and stores accepted records for subsequent training.
+1. **RealWaste (Primary Baseline Dataset):** `4,752` raw images across nine folders. Three categories outside our six-class scope—`Food Organics` (`411`), `Textile Trash` (`318`), and `Vegetation` (`436`), totaling `1,165` images—were excluded, while `Miscellaneous Trash` was mapped to `Trash`. All `3,587` remaining images passed full RGB decode checks (`0` corrupt) and were divided via stratified splitting (`seed=42`, `70/15/15`) into **2,510 train**, **538 validation**, and **539 test** images.
+2. **TrashNet (Simulated Incoming Dataset):** `2,527` raw images (`0` corrupt, `0` excluded). Global deduplication across both datasets detected `3` exact-hash groups, `3` decoded-pixel groups, and `29` perceptual-hash (pHash) links at Hamming distance $\le 2$. From those checks, `3` conflicting-label groups (`7` images) and `1` cross-dataset duplicate (a TrashNet copy matching RealWaste) were quarantined, leaving **2,519** usable images split into **1,758 incoming**, **378 validation**, and **383 test** partitions.
 
-The Android application demonstration also showed successful feedback synchronization. The Cloud Sync Queue displayed confirmed entries with SYNCED statuses and reported two items synchronized with zero failures in the displayed session.
+| Partition | RealWaste (Baseline) | TrashNet (Simulated Incoming) | Combined Purpose |
+|---|---:|---:|---|
+| Train / Simulated Incoming | 2,510 | 1,758 | Baseline training (`2,510`), then `4,268` combined |
+| Validation | 538 | 378 | Model selection & early stopping (`916` combined) |
+| Held-out Test | 539 | 383 | Fixed evaluation partitions (`922` total) |
+| Excluded / Quarantined | 1,165 (out-of-scope) | 8 (7 conflict + 1 dup) | Never used in training or evaluation |
+| **Raw Discovered** | **4,752** | **2,527** | **7,279 total discovered images** |
 
-[insert cloud synchronization queue img]
+![Dataset partition breakdown across RealWaste and TrashNet after deduplication and leakage filtering](figures/dataset_partitions.png)
 
-[insert model and cloud settings img]
+> **Dataset Disclosure:** All `1,758` `incoming` images come from TrashNet and were not personally collected from Philippine households. Rather than copying files straight into a training directory, `scripts/simulate_incoming_ingestion.py` ran local `mobilenet_v1.tflite` inference on each image and streamed all `1,758` items in batches of `50` through the live FastAPI `POST /feedback/batch` endpoint.
 
-### 5.2 Challenges Encountered
-* `Preprocessing Consistency`. Image preprocessing needed to remain consistent between training and mobile inference. The project standardized the model input configuration and verified Keras-to-TensorFlow Lite prediction agreement.
-* `Android Compatibility`. The mobile application required adjustments to its Android build configuration and TensorFlow Lite Flutter integration before it could run successfully on a physical Android device.
-* `Dataset Portability`. Dataset manifests initially relied on machine-specific file paths. Repository-relative paths were used to improve compatibility across development environments.
-Model Generalization. V1 performed considerably worse on TrashNet than on RealWaste. Incorporating incoming TrashNet images into training helped improve V2 performance on both test datasets.
+Before any cloud or V2 training run begins, `assert_no_test_leakage()` (`ml/utils/tf_data.py`) collects every `exact_hash` and `decoded_hash` in the combined training and validation sets and aborts if any hash intersects either fixed held-out test set (`539` RealWaste + `383` TrashNet).
+
+*(Note: Once `results/class_distribution.png` generated by `ml/01_prepare_dataset.py` is committed to the repository, it provides the per-class breakdown alongside Figure 3.)*
+
+---
+
+## 4. Machine Learning Pipeline
+
+All Keras models share a `224 × 224 × 3` RGB `[0, 255]` input contract, sparse categorical cross-entropy loss, Adam optimization, and training-only augmentation (`RandomFlip("horizontal")`, `RandomRotation(0.08)`, `RandomZoom(0.10)`).
+
+- **MobileNetV3-Small V1 (`ml/02_train_baseline.py`):** ImageNet-pretrained `MobileNetV3Small(include_preprocessing=True)` frozen backbone, `GlobalAveragePooling2D`, `Dropout(0.2)`, and `Dense(6, softmax)`. Trained for `20` epochs (`lr=1e-4`, `batch_size=32`) on `RealWaste train` (`2,510` images) and validated on `RealWaste val` (`538` images).
+- **EfficientNetB0 Cloud Model (`ml/05_train_cloud_model.py`):** `EfficientNetB0` frozen backbone with `Dropout(0.3)` and `Dense(6, softmax)`. Trained on `RealWaste train` plus verified feedback in `ecosort.db` (`4,268` training images total) and validated on `RealWaste val + TrashNet val` (`916` images): `8` frozen-head epochs (`lr=1e-3`) followed by `3` fine-tuning epochs (`lr=1e-4`) with the top `30` non-`BatchNormalization` layers unfrozen.
+- **MobileNetV3-Small V2 (`ml/06_retrain_mobile_model.py`):** Same `MobileNetV3-Small` topology trained on the `4,268` training and `916` validation images for `10` frozen-head epochs (`lr=1e-3`) and `5` fine-tuning epochs (`lr=1e-4`) unfreezing the top `40` non-`BatchNormalization` layers. Passing `--version vN` writes isolated `mobilenet_{version}.keras`, `.tflite`, and result files.
+- **TFLite Export & Approval Gate (`ml/04_export_tflite.py`, `ml/07_publish_model.py`):** Converts the saved Keras model to `.tflite` and checks numeric parity against the Keras model. On `30` held-out test images, `mobilenet_v2.tflite` matched Keras predictions on `100%` of argmax classes with a maximum probability difference of `5.25e-06` (well below the `1e-5` gate). `07_publish_model.py` also blocks publication if `RealWaste` test accuracy drops by more than `0.05` or if V2 fails to improve over V1.
 
 ---
 
-## 6. Performance Evaluation & Results
+## 5. System Integration & Engineering Challenges
 
-###  6.1 Model Performance
-The models were evaluated using the held-out RealWaste and TrashNet test partitions.
+### 5.1 Mobile-to-Cloud Sync & OTA Flow
 
-|Metric                   |MobileNetV3 V1|EfficientNetB0|MobileNetV3 V2|
-|-------------------------|-------------:|-------------:|-------------:|
-|RealWaste Accuracy       |70.87%        |**86.09%**    |80.71%        |
-|RealWaste Macro Precision|0.7195        |**0.8562**    |0.8155        |
-|RealWaste Macro Recall   |0.6872        |**0.8569**    |0.7986        |
-|RealWaste Macro F1-score |0.6951        |**0.8549**    |0.8043        |
-|TrashNet Accuracy        |37.60%        |85.38%        |85.38%        |
-|TrashNet Macro Precision |0.3906        |0.8162        |**0.8176**    |
-|TrashNet Macro Recall    |0.3590        |0.7672        |**0.7866**    |
-|TrashNet Macro F1-score  |0.3178        |0.7674        |**0.7933**    |
+During Android device verification, predictions confirmed or corrected offline remained stored locally across app sessions and synced cleanly once connectivity returned. In the captured demonstration session, the **Cloud Sync Queue** screen displayed confirmed entries moving to `SYNCED` status (`2` items synchronized, `0` failures), while **Model & Cloud Settings** verified `v2` download, SHA-256 matching, and live activation on the Home Screen (`Model: v2` chip).
 
-V1 achieved 70.87% accuracy on RealWaste but only 37.60% on TrashNet. After incorporating incoming TrashNet images into training, V2 reached 80.71% on RealWaste and 85.38% on TrashNet.
-Compared with V1, V2 improved by 9.84 percentage points on RealWaste and 47.78 percentage points on TrashNet.
+### 5.2 Engineering Challenges & Fixes
 
-EfficientNetB0 achieved the highest RealWaste accuracy at 86.09%. On TrashNet, EfficientNetB0 and V2 both achieved 85.38% accuracy, while V2 recorded the higher macro F1-score.
-
-[insert model comparison img]
-
-[insert RealWaste confusion matrix]
-
-[insert trashnet confusion matrix]
-
-### 6.2 Model Size and Inference Performance
-
-|Metric             |MobileNetV3 V1|EfficientNetB0|MobileNetV3 V2|
-|-------------------|-------------:|-------------:|-------------:|
-|Parameters         |942,582       |4,057,257     |942,582       |
-|Model Size         |3.572 MB      |27.676 MB     |3.578 MB      |
-|Desktop CPU Latency|3.838 ms      |397.573 ms    |3.541 ms      |
-|Training Duration  |20 epochs     |1,668.76 s    |624.99 s      |
-
-MobileNetV3-Small V2 retained a compact size of 3.578 MB and recorded a desktop CPU inference latency of 3.541 ms. 
-
-During the Android demonstration, the V2 model classified a sample image as Paper with 98.3% confidence and a displayed inference time of 87 ms. This is an observed application result, not a repeated device benchmark.
-
-### 6.3 System Testing
-The automated Python test suite completed 18 tests with zero failures, while the Flutter application passed its three unit tests.
-
-During simulated feedback ingestion, all 1,758 incoming TrashNet images were accepted by the FastAPI backend. The process took 96.29 seconds, with a mean ingestion latency of 54.77 ms per image.
-
-The Keras and TensorFlow Lite models also achieved 100% predicted-class agreement across the 30 samples used for verification.
-
-### 6.4 Cloud Deployment
-The repository includes Docker and Render deployment configurations, along with backend endpoints for health checks, feedback submission, training, and model management.
-
-[Insert verified deployment details from Member 1, including the live backend URL and successful endpoint tests.]
-
-### 6.5 Limitations
-The datasets are publicly available and do not consist entirely of photographs from Philippine households. The model may have difficulty recognizing locally common packaging, particularly multi-layer sachets and wrappers.
-
-The system is also limited to six waste categories. Some items contain multiple materials and may not fit clearly into one category. Predictions should therefore be treated as guidance rather than a final determination of whether an item is recyclable or accepted by a local collection facility.
+- **Preprocessing Parity:** Earlier baseline code mixed `include_preprocessing=False` with manual `mobilenet_v3.preprocess_input()` calls, which risked double-scaling or mismatched normalization in Dart. Switching all mobile and cloud pipelines to `include_preprocessing=True` with raw `[0, 255]` `float32` tensors aligned Python and Flutter (`100%` argmax agreement).
+- **Android Toolchain & LiteRT Packaging:** Building `mobile/` with Flutter `3.50.2` hit a JDK 25 / Gradle 8.4 incompatibility, Java/Kotlin JVM-target mismatches across plugins, and a duplicate `org.tensorflow.lite` manifest namespace in `tflite_flutter 0.11.0`. Pinning Temurin JDK 17, upgrading Gradle to `9.5.0`, aligning subproject JVM targets, and moving to `tflite_flutter 0.12.1` (`LiteRT 1.4.0`) yielded a clean debug APK (`182,799,603` bytes) verified on a physical Samsung `SM S908E`.
+- **Portable Dataset Manifests:** Early manifests stored machine-local Windows paths, breaking Colab and cross-machine runs. Updating `01_prepare_dataset.py` to emit repository-relative POSIX paths fixed cross-OS execution.
+- **Docker Build Context & Render Health Checks:** Deploying the backend to Render initially failed because `ml/__init__.py` was missing for `COPY ml/__init__.py`, `.dockerignore` did not exist (which would pull ~700 MB of dataset files into the Docker context), and `HEALTHCHECK` hardcoded port `8000` instead of `$PORT`. Adding `ml/__init__.py`, `.dockerignore`, `$PORT`-aware `HEALTHCHECK`, and automatic `v2` + `v1` startup bootstrapping resolved container deployment.
+- **Cross-Domain Generalization:** `MobileNetV3-Small V1` scored only `37.60%` on `TrashNet` despite `70.87%` on `RealWaste`. Streaming `1,758` incoming feedback images into retraining lifted `V2` to `85.38%` on `TrashNet` and `80.71%` on `RealWaste` without increasing model size.
 
 ---
-## 7. Conclusion and Future Work
-EcoSort combines on-device waste classification with cloud-based feedback management and model training. The Android application uses MobileNetV3-Small for offline classification, while the FastAPI backend manages feedback, training workflows, and model updates.
-MobileNetV3-Small V2 improved accuracy from 70.87% to 80.71% on RealWaste and from 37.60% to 85.38% on TrashNet while retaining a model size of approximately 3.58 MB.
-The project demonstrates the integration of mobile inference, offline feedback queuing, cloud synchronization, model evaluation, and model version management. Future work includes collecting more Philippine household waste images, expanding the supported categories, and testing the application across different Android devices and conditions.
-References
 
+## 6. Performance Evaluation, Cloud Verification & Limitations
+
+### 6.1 Held-Out Classification Accuracy
+
+All accuracy and macro-averaged metrics below were measured on the **same fixed held-out test partitions** (`RealWaste test`: `539` images; `TrashNet test`: `383` images).
+
+| Metric | MobileNetV3 V1 | EfficientNetB0 (Cloud) | MobileNetV3 V2 |
+|---|---:|---:|---:|
+| RealWaste Test Accuracy | 70.87% | **86.09%** | 80.71% |
+| RealWaste Macro Precision | 0.7195 | **0.8562** | 0.8155 |
+| RealWaste Macro Recall | 0.6872 | **0.8569** | 0.7986 |
+| RealWaste Macro F1-Score | 0.6951 | **0.8549** | 0.8043 |
+| TrashNet Test Accuracy | 37.60% | **85.38%** | **85.38%** |
+| TrashNet Macro Precision | 0.3906 | 0.8162 | **0.8176** |
+| TrashNet Macro Recall | 0.3590 | 0.7672 | **0.7866** |
+| TrashNet Macro F1-Score | 0.3178 | 0.7674 | **0.7933** |
+
+Adding the `1,758` validated incoming samples improved `MobileNetV3-Small` by **+9.84 percentage points** on `RealWaste` (`70.87% -> 80.71%`) and **+47.78 percentage points** on `TrashNet` (`37.60% -> 85.38%`). `EfficientNetB0` led on `RealWaste` (`86.09%`), while `MobileNetV3 V2` matched its `85.38%` accuracy on `TrashNet` and edged ahead on `TrashNet` Macro-F1 (`0.7933` vs. `0.7674`).
+
+![Comparison of V1, Cloud EfficientNetB0, and V2 across accuracy, macro-F1, latency, and size](figures/model_comparison.png)
+
+*(Note: Per-class confusion matrices `results/confusion_matrix_v2_realwaste.png`, `results/confusion_matrix_v2_trashnet.png` and training curves `results/training_curves_v2.png`, `results/training_curves_cloud.png` are generated by `05_train_cloud_model.py` and `06_retrain_mobile_model.py` and slot into the LaTeX report automatically once committed.)*
+
+### 6.2 Model Footprint & Inference Latency
+
+| Metric | MobileNetV3 V1 | EfficientNetB0 (Cloud) | MobileNetV3 V2 |
+|---|---:|---:|---:|
+| Parameter Count | 942,582 | 4,057,257 | 942,582 |
+| Deployable Artifact Size | 3.572 MB (TFLite) | 27.676 MB (Keras) | 3.578 MB (TFLite) |
+| Desktop CPU Latency (30 samples) | 3.838 ms | 397.573 ms | **3.541 ms** |
+| Keras vs. TFLite Parity | 100.0% (`3.22e-06` diff) | N/A | 100.0% (`5.25e-06` diff) |
+| Training Duration (Desktop CPU) | 20 epochs | 1,668.76 s | 624.99 s |
+
+On the physical Samsung `SM S908E` Android device running `v2`, a single observed classification on **Paper** (`98.3%` confidence) reported **87 ms** inference latency in the UI. We report this explicitly as a single observed device reading rather than a repeated multi-image benchmark.
+
+### 6.3 Automated Tests & Simulated Ingestion
+
+- **Test Suites:** All **24 Python tests** (`tests/test_data_preparation.py`, `tests/test_backend_api.py`, `tests/test_end_to_end_system.py`, `tests/test_model_lifecycle.py`) and **3 Flutter unit tests** (`flutter test`) passed with `0` failures. The 6 lifecycle tests in `test_model_lifecycle.py` cover SQLite schema migration, `mobile`/`cloud` registry separation, `next_version()` allocation, versioned candidate registration with mocked training scripts, and `POST /predict` validation/mocked inference.
+- **Simulated Ingestion:** `scripts/simulate_incoming_ingestion.py` streamed `1,758 / 1,758` `TrashNet incoming` images through live `POST /feedback/batch` in `96.29 s` (`54.77 ms` mean per-image end-to-end latency, `0` rejections), producing `741` confirmed predictions and `1,017` ground-truth corrections.
+
+### 6.4 Live Cloud Deployment Verification
+
+The Tier 2 FastAPI service was deployed to Render at **`https://ecosort-backend-gakv.onrender.com`** and tested on **`2026-12-07T21:22:44Z`** using `scripts/verify_cloud_deployment.py --check-feedback`:
+
+| Endpoint | HTTP Status | Measured Latency (ms) | Observed Result |
+|---|---:|---:|---|
+| `GET /health` | 200 | 617.29 | `status="ok"`, `database_ready=true`, `active_model=None` |
+| `POST /feedback` | 201 | 337.21 | Synthetic 32×32 JPEG ingested (`source="cloud_smoke_test"`) |
+| `GET /dataset/stats` | 200 | — | Confirmed persistence (`incoming_total=1, incoming_verified=1`) |
+| `GET /models/latest` | 404 | 224.39 | Pending commit of `mobilenet_v1.tflite` & `mobilenet_v2.tflite` |
+
+To stay within Render free-tier RAM limits, `Dockerfile` installs only the API runtime without TensorFlow, so `POST /train` and `POST /predict` (`503`) are reserved for a local PC or VM running `requirements.txt`, and free-tier container restarts reset SQLite and local uploads unless a persistent disk is attached.
+
+### 6.5 System Limitations
+
+1. **Dataset Coverage:** Both datasets are public benchmarks rather than photos from Philippine kitchens or street bins, so locally prevalent multi-layer sachets and wet food-contaminated wrappers remain underrepresented.
+2. **Six-Class Scope:** Excluding organics, textiles, and multi-material composites means EcoSort outputs should serve as disposal guidance alongside barangay rules rather than an authoritative recycling guarantee.
+3. **Android Timing & Pending Repo Artifacts:** Only a single observed on-device latency reading (`87 ms`) has been recorded so far, and `models/mobile/*.tflite` plus `results/*.png` training plots still await commit from the training workstation to enable live Render OTA `v2` downloads.
+
+---
+
+## 7. Conclusion & Future Work
+
+EcoSort integrates offline Android inference (`MobileNetV3-Small`, `3.58 MB`, `3.541 ms` desktop CPU) with a versioned FastAPI cloud backend (`EfficientNetB0` cloud inference, feedback validation/deduplication, and SHA-256 OTA updates). Incorporating `1,758` verified incoming samples into retraining boosted `MobileNetV3-Small` test accuracy by **+9.84 percentage points** on `RealWaste` (`80.71%`) and **+47.78 percentage points** on `TrashNet` (`85.38%`). Future work includes committing the remaining `.tflite` and plot artifacts for live Render OTA verification, running a 30-image on-device Android latency benchmark for both `v1` and `v2`, collecting a Philippine sachet and household packaging dataset, expanding categories to organics and textiles, and testing post-training `int8` quantization.
+
+---
+
+## 8. References
+
+1. Republic of the Philippines. 2001. *Republic Act No. 9003: Ecological Solid Waste Management Act of 2000*. Official Gazette of the Republic of the Philippines.
+2. S. Single, S. Iranmanesh, and R. Raad. 2023. *RealWaste: A Novel Real-Life Data Set for Landfill Waste Classification Using Deep Learning*. Information 14, 12 (2023), 633. UCI Machine Learning Repository.
+3. M. Yang and G. Thung. 2016. *Classification of Trash for Recyclability Status*. CS229 Project Report, Stanford University (TrashNet Dataset).
+4. A. Howard, M. Sandler, G. Chu, L.-C. Chen, B. Chen, M. Tan, W. Wang, Y. Zhu, R. Pang, V. Vasudevan, Q. V. Le, and H. Adam. 2019. *Searching for MobileNetV3*. In Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV), 1314–1324.
+5. M. Tan and Q. V. Le. 2019. *EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks*. In Proceedings of the International Conference on Machine Learning (ICML), 6105–6114.
+6. Google LLC. 2025. *LiteRT (TensorFlow Lite) On-Device Machine Learning Runtime & `tflite_flutter` Plugin*. https://ai.google.dev/edge/litert
+7. Google LLC. 2025. *Flutter Cross-Platform UI Toolkit*. https://flutter.dev
+8. S. Ramírez. 2025. *FastAPI Web Framework for Python*. https://fastapi.tiangolo.com
