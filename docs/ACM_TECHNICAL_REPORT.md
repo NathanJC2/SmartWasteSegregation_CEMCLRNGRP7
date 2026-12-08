@@ -106,7 +106,15 @@ Each `/train` run allocates a fresh version (`cloud-vN` / `vN`) and registers mo
 
 ---
 
-## 3. Data Engineering & Leakage Prevention
+## 3. Dataset and Data Preparation
+EcoSort uses two publicly available datasets: RealWaste and TrashNet. The system supports six categories defined in configs/labels.json:
+* Cardboard
+* Glass
+* Metal
+* Paper
+* Plastic
+* Trash
+
 
 EcoSort combines two public datasets under a canonical six-class taxonomy (`configs/labels.json`: `Cardboard=0, Glass=1, Metal=2, Paper=3, Plastic=4, Trash=5`):
 
