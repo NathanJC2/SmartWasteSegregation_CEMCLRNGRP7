@@ -110,7 +110,7 @@ The incoming images were submitted to the FastAPI backend to simulate mobile fee
 The dataset preparation process includes image validation, label mapping, duplicate checking, and manifest generation.
 The training scripts use assert_no_test_leakage() to check that held-out test images are not included in training or validation data.
 
-### Class distribution
+[insert class distribution img]
 ---
 
 ## 4. Machine Learning Implementation
@@ -138,9 +138,9 @@ The backend validates incoming feedback, checks for duplicate submissions and co
 
 The Android application demonstration also showed successful feedback synchronization. The Cloud Sync Queue displayed confirmed entries with SYNCED statuses and reported two items synchronized with zero failures in the displayed session.
 
-Cloud synchronization queue
+[insert cloud synchronization queue img]
 
-Model and cloud settings
+[insert model and cloud settings img]
 
 ### 5.2 Challenges Encountered
 * `Preprocessing Consistency`. Image preprocessing needed to remain consistent between training and mobile inference. The project standardized the model input configuration and verified Keras-to-TensorFlow Lite prediction agreement.
@@ -152,32 +152,65 @@ Model Generalization. V1 performed considerably worse on TrashNet than on RealWa
 
 ## 6. Performance Evaluation & Results
 
-All model accuracy metrics below were measured on the **same fixed held-out test partitions** (`RealWaste test`: `539` images; `TrashNet test`: `383` images). Latency benchmarks were measured on **Windows Desktop CPU** over `30` held-out images; on-device Android smartphone latency is measured separately during live device testing.
+###  6.1 Model Performance
+The models were evaluated using the held-out RealWaste and TrashNet test partitions.
 
-| Metric | MobileNetV3 V1 | EfficientNetB0 (Cloud) | MobileNetV3 V2 |
-|---|---:|---:|---:|
-| **RealWaste Test Accuracy** | 70.87% | **86.09%** | 80.71% |
-| **RealWaste Macro Precision** | 0.7195 | **0.8562** | 0.8155 |
-| **RealWaste Macro Recall** | 0.6872 | **0.8569** | 0.7986 |
-| **RealWaste Macro F1-Score** | 0.6951 | **0.8549** | 0.8043 |
-| **TrashNet Test Accuracy** | 37.60% | **85.38%** | **85.38%** |
-| **TrashNet Macro Precision** | 0.3906 | 0.8162 | **0.8176** |
-| **TrashNet Macro Recall** | 0.3590 | 0.7672 | **0.7866** |
-| **TrashNet Macro F1-Score** | 0.3178 | 0.7674 | **0.7933** |
-| **Parameter Count** | 942,582 | 4,057,257 | 942,582 |
-| **Deployable Model Size** | 3.572 MB (TFLite) | 27.676 MB (Keras) | 3.578 MB (TFLite) |
-| **Desktop CPU Inference Latency** | 3.838 ms | 397.573 ms | **3.541 ms** |
-| **On-Device Android Latency** | *Measured in live demo* | N/A (Cloud) | *Measured in live demo* |
-| **Keras vs. TFLite Agreement** | 100.0% (`3.22e-06` diff) | N/A | 100.0% (`5.25e-06` diff) |
-| **Training Duration (Desktop CPU)** | 20 epochs | 1,668.76 s | 624.99 s |
+|Metric                   |MobileNetV3 V1|EfficientNetB0|MobileNetV3 V2|
+|-------------------------|-------------:|-------------:|-------------:|
+|RealWaste Accuracy       |70.87%        |**86.09%**    |80.71%        |
+|RealWaste Macro Precision|0.7195        |**0.8562**    |0.8155        |
+|RealWaste Macro Recall   |0.6872        |**0.8569**    |0.7986        |
+|RealWaste Macro F1-score |0.6951        |**0.8549**    |0.8043        |
+|TrashNet Accuracy        |37.60%        |85.38%        |85.38%        |
+|TrashNet Macro Precision |0.3906        |0.8162        |**0.8176**    |
+|TrashNet Macro Recall    |0.3590        |0.7672        |**0.7866**    |
+|TrashNet Macro F1-score  |0.3178        |0.7674        |**0.7933**    |
 
-### System & Integration Verification
-- **Automated Test Suite (`pytest`)**: All `18` unit and integration tests (`tests/test_data_preparation.py`, `tests/test_backend_api.py`, `tests/test_end_to_end_system.py`) and `3` Flutter unit tests (`flutter test`) passed with `0` failures.
-- **Ingestion Reliability**: `1,758 / 1,758` simulated mobile feedback records (`741` confirmed, `1,017` corrected by ground truth) ingested with `0` rejections; duplicate and label-conflict handling verified in automated tests.
-- **OTA Update Verification**: `ml/07_publish_model.py` passed all approval gates and published `v2` (`sha256: fd1c12e0...`) via `POST /models/publish`, confirmed active on `GET /models/latest` while preserving `v1` for rollback.
+V1 achieved 70.87% accuracy on RealWaste but only 37.60% on TrashNet. After incorporating incoming TrashNet images into training, V2 reached 80.71% on RealWaste and 85.38% on TrashNet.
+Compared with V1, V2 improved by 9.84 percentage points on RealWaste and 47.78 percentage points on TrashNet.
+
+EfficientNetB0 achieved the highest RealWaste accuracy at 86.09%. On TrashNet, EfficientNetB0 and V2 both achieved 85.38% accuracy, while V2 recorded the higher macro F1-score.
+
+[insert model comparison img]
+
+[insert RealWaste confusion matrix]
+
+[insert trashnet confusion matrix]
+
+### 6.2 Model Size and Inference Performance
+
+|Metric             |MobileNetV3 V1|EfficientNetB0|MobileNetV3 V2|
+|-------------------|-------------:|-------------:|-------------:|
+|Parameters         |942,582       |4,057,257     |942,582       |
+|Model Size         |3.572 MB      |27.676 MB     |3.578 MB      |
+|Desktop CPU Latency|3.838 ms      |397.573 ms    |3.541 ms      |
+|Training Duration  |20 epochs     |1,668.76 s    |624.99 s      |
+
+MobileNetV3-Small V2 retained a compact size of 3.578 MB and recorded a desktop CPU inference latency of 3.541 ms. 
+
+During the Android demonstration, the V2 model classified a sample image as Paper with 98.3% confidence and a displayed inference time of 87 ms. This is an observed application result, not a repeated device benchmark.
+
+### 6.3 System Testing
+The automated Python test suite completed 18 tests with zero failures, while the Flutter application passed its three unit tests.
+
+During simulated feedback ingestion, all 1,758 incoming TrashNet images were accepted by the FastAPI backend. The process took 96.29 seconds, with a mean ingestion latency of 54.77 ms per image.
+
+The Keras and TensorFlow Lite models also achieved 100% predicted-class agreement across the 30 samples used for verification.
+
+### 6.4 Cloud Deployment
+The repository includes Docker and Render deployment configurations, along with backend endpoints for health checks, feedback submission, training, and model management.
+
+[Insert verified deployment details from Member 1, including the live backend URL and successful endpoint tests.]
+
+### 6.5 Limitations
+The datasets are publicly available and do not consist entirely of photographs from Philippine households. The model may have difficulty recognizing locally common packaging, particularly multi-layer sachets and wrappers.
+
+The system is also limited to six waste categories. Some items contain multiple materials and may not fit clearly into one category. Predictions should therefore be treated as guidance rather than a final determination of whether an item is recyclable or accepted by a local collection facility.
 
 ---
+## 7. Conclusion and Future Work
+EcoSort combines on-device waste classification with cloud-based feedback management and model training. The Android application uses MobileNetV3-Small for offline classification, while the FastAPI backend manages feedback, training workflows, and model updates.
+MobileNetV3-Small V2 improved accuracy from 70.87% to 80.71% on RealWaste and from 37.60% to 85.38% on TrashNet while retaining a model size of approximately 3.58 MB.
+The project demonstrates the integration of mobile inference, offline feedback queuing, cloud synchronization, model evaluation, and model version management. Future work includes collecting more Philippine household waste images, expanding the supported categories, and testing the application across different Android devices and conditions.
+References
 
-## 7. Conclusions & Future Work
-
-EcoSort demonstrates that integrating a lightweight offline mobile classifier with a cloud feedback, retraining, and versioned distribution pipeline substantially improves generalization without sacrificing mobile efficiency. Incorporating `1,758` validated feedback images increased `MobileNetV3-Small` accuracy by **+9.83 percentage points** on `RealWaste` and **+47.78 percentage points** on `TrashNet`, while keeping the deployable `.tflite` artifact at `3.58 MB` and `3.54 ms` desktop CPU latency. Future work includes expanding the taxonomy to include `Food Organics`, `Textile Trash`, and `Vegetation`, collecting a larger corpus of Philippine-specific sachet and packaging photographs, and evaluating int8 post-training quantization on target Android devices.
