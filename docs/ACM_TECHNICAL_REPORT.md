@@ -41,10 +41,20 @@ The Android application is developed using Flutter and uses MobileNetV3-Small co
 The application also includes a model management screen for checking updates, downloading and activating model versions, and rolling back to a previous version.
 
 ### EcoSort home screen
-<img width="267" height="426" alt="image" src="https://github.com/user-attachments/assets/ec7caab8-46fa-45dc-9a89-55b6f9c48b45" />
+<img width="267" height="476" alt="image" src="https://github.com/user-attachments/assets/ec7caab8-46fa-45dc-9a89-55b6f9c48b45" />
 
 ### EcoSort classification result
-<img width="268" height="438" alt="image" src="https://github.com/user-attachments/assets/3b70d9a8-7faf-4cd5-82f8-a293adc9ef85" />
+<img width="268" height="488" alt="image" src="https://github.com/user-attachments/assets/3b70d9a8-7faf-4cd5-82f8-a293adc9ef85" />
+
+### 2.2 Cloud Backend (Tier 2)
+The backend is implemented using Python and FastAPI. It handles image submissions, feedback validation, model training, and model version management. SQLite stores feedback and model records, while LocalFileStorage manages submitted image files.
+
+The backend supports two model workflows:
+* EfficientNetB0: Used for higher-capacity cloud classification and training.
+* MobileNetV3-Small: Retrained to produce updated models for mobile deployment.
+
+The backend provides endpoints for feedback submission, batch ingestion, prediction, training, model publication, and model downloads.
+Before publication, updated mobile models undergo accuracy and TensorFlow Lite compatibility checks. The mobile application can retrieve approved model information, download the model, verify its SHA-256 checksum, and activate it.
 
 
 EcoSort integrates **Mobile (Tier 1)** and **Cloud (Tier 2)** computing environments, connected via a versioned REST API contract (`backend/` and `mobile/`).
