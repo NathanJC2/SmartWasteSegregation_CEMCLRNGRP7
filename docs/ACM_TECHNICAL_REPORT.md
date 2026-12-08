@@ -16,7 +16,7 @@ Keywords: Waste Segregation, Image Classification, MobileNetV3-Small, EfficientN
 
 ---
 
-## 1. Introduction & Problem Definition
+## 1. Introduction 
 
 Solid waste management in Philippine households is complicated by diverse packaging materials—PET bottles, tin cans, corrugated cartons, glass jars, clean paper, and multi-layer residual plastics—that are frequently mixed at the point of disposal. Once recyclables are contaminated by food residue or residual trash, recovery at barangay Materials Recovery Facilities (MRFs) becomes costly or impossible.
 
