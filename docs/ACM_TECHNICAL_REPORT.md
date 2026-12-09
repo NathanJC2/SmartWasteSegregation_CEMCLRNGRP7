@@ -1,8 +1,7 @@
 # EcoSort: A Two-Tier Mobile and Cloud Machine Learning System for Household Waste Segregation
 
-**Course:** CEMCLRN / MAC-LRN — Group 7  
+**Course:** CEMCLRN — Group 7  
 **Authors:** Nathan James Catapang, Raeka Estrelle Hernaez, Ram Miguel Liwanag, Paul Rhazzel Serrano, Chelsea Nichole Tamayo  
-**Affiliation:** De La Salle University, Manila, Philippines  
 **Repository:** `https://github.com/NathanJC2/SmartWasteSegregation_CEMCLRNGRP7`  
 **Live Tier 2 API:** `https://ecosort-backend-gakv.onrender.com`
 
