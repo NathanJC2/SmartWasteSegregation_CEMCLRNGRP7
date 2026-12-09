@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify a live EcoSort Tier 2 deployment and format latency results for docs/CLOUD_DEPLOYMENT.md."""
+"""Verify a live EcoSort Tier 2 deployment and print endpoint latency results."""
 
 from __future__ import annotations
 
@@ -157,7 +157,7 @@ def main() -> int:
         "checks": checks,
     }
     print(json.dumps(report, indent=2))
-    print("\n--- Ready-to-paste Markdown table for docs/CLOUD_DEPLOYMENT.md ---")
+    print("\n--- Endpoint Latency Summary ---")
     print("| Endpoint | HTTP Status | Latency (ms) | Result | Notes |")
     print("|---|---:|---:|---|---|")
     for item in checks:
